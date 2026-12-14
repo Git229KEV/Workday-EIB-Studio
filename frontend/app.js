@@ -33,9 +33,6 @@
 
   const TEMPLATES = {
     v45: { version: "v45.1", file: "Import_Accounting_Journal_v45.1.template.xlsx", name: "Import Journal (Two-Sheet)", corner: "2-sheet" },
-    v46: { version: "v46.0", file: "Submit_Accounting_Journal_v46.0.xlsx", name: "Submit Journal (Single-Sheet)", corner: "1-sheet" },
-    v47: { version: "v47.0", file: "Submit_Accounting_Journal_v47.0.xlsx", name: "Submit Journal (96 Cols)", corner: "1-sheet" },
-    v48: { version: "v48.0", file: "Submit_Accounting_Journal_v48.0.xlsx", name: "Submit Journal (Worktags)", corner: "Worktags" },
   };
 
   function escapeHtml(str) {
@@ -1235,7 +1232,7 @@
     const badge = document.getElementById("selectedTemplateBadge");
     if (badge) badge.innerText = `${t.version} selected`;
 
-    ["v45", "v46", "v47", "v48"].forEach((id) => {
+    ["v45"].forEach((id) => {
       const card = document.getElementById(`tplCard-${id}`);
       const ver = document.getElementById(`tplVer-${id}`);
       const corner = document.getElementById(`tplCorner-${id}`);
@@ -1248,7 +1245,7 @@
         if (ver) ver.style.color = "var(--accent)";
         if (corner) {
           corner.style.color = "var(--accent)";
-          corner.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4"></i>`;
+          corner.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5"></i>`;
         }
       } else {
         card.classList.remove("is-selected");
@@ -1631,10 +1628,8 @@
       updateIngestButtonState();
     });
 
-    // Step 3: Template cards
-    ["v45", "v46", "v47", "v48"].forEach((id) => {
-      bindClickAndKey(`tplCard-${id}`, () => selectTemplate(id));
-    });
+    // Step 3: Template card (v45.1)
+    bindClickAndKey("tplCard-v45", () => selectTemplate("v45"));
 
     // Primary ingest button
     document.getElementById("btnProcess")?.addEventListener("click", runIngestPipeline);

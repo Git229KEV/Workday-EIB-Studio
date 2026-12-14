@@ -6,6 +6,7 @@ import sys
 block_cipher = None
 
 added_files = [
+    ('assets', 'assets'),
     ('frontend', 'frontend'),
     ('source', 'source'),
     ('target', 'target'),
@@ -105,6 +106,7 @@ exe = EXE(
     a.datas,
     [],
     name='WorkdayEIBStudio',
+    icon='assets/workday_eib_studio.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

@@ -268,7 +268,7 @@ svg {
 
 .template-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
 }
 
@@ -354,11 +354,8 @@ svg {
   background-color: rgba(14, 19, 26, 0.65);
 }
 
-/* Medium-narrow desktop windows (<= 1120px): 2x2 template cards & comfortable Fabric params */
+/* Medium-narrow desktop windows (<= 1120px): comfortable Fabric params */
 @media (max-width: 1120px) {
-  .template-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .fabric-param-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

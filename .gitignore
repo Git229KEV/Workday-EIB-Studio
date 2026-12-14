@@ -32,6 +32,7 @@ output/
 # Local legacy UI verification scripts, backups & audit docs
 /test_app_playwright.py
 *.png
+!frontend/vendor/app_logo.png
 *.pdf
 target/*.pristine_backup.xlsx
 .agent/

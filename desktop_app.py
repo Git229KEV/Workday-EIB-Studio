@@ -810,8 +810,13 @@ def start_desktop_app():
     api._window = window
     _attach_navigation_guard(window, api)
 
+    icon_path = os.path.join(BASE_DIR, "assets", "workday_eib_studio.ico")
+    if not os.path.exists(icon_path):
+        icon_path = os.path.abspath(os.path.join("assets", "workday_eib_studio.ico"))
+    resolved_icon = icon_path if os.path.exists(icon_path) else None
+
     # Serve local frontend via pywebview's isolated loopback HTTP server (no remote URLs, clean CSP)
-    webview.start(debug=False, http_server=True)
+    webview.start(debug=False, http_server=True, icon=resolved_icon)
 
 
 if __name__ == "__main__":
