@@ -16,6 +16,7 @@ from claude_agent import (
     CRITICAL_SOURCE_TOKENS,
     AI_MAPPABLE_TARGET_HEADERS_NORM,
     MIN_AI_AUTO_APPLY_CONFIDENCE,
+    CLAUDE_TO_INTERNAL_CORE_KEY,
 )
 from security_utils import (
     neutralize_formula_cell,
@@ -722,9 +723,15 @@ def _build_col_lookup(source_columns):
         st = _strip_workday_token(c)
         if st and st not in stripped:
             stripped[st] = c
-    return {"exact": exact, "norm": norm, "stripped": stripped}
+    return {"exact": exact, "norm": norm, "stripped": stripped, "claude_overrides": {}}
 
-def _resolve_source_column(col_lookup, candidates):
+def _resolve_source_column(col_lookup, candidates, core_key=None):
+    # Primary: Claude AI full-schema mapping when active
+    if core_key:
+        override = col_lookup.get("claude_overrides", {}).get(core_key)
+        if override and override in col_lookup["exact"]:
+            return override
+    # Fallback: Local deterministic rule engine aliases
     for cand in candidates:
         if cand in col_lookup["exact"]:
             return col_lookup["exact"][cand]
@@ -735,7 +742,7 @@ def _resolve_source_column(col_lookup, candidates):
     return None
 
 def _pick_source_val(row, col_lookup, core_key):
-    col_name = _resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES.get(core_key, []))
+    col_name = _resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES.get(core_key, []), core_key=core_key)
     if col_name is not None:
         return row.get(col_name)
     return None
@@ -918,8 +925,35 @@ def _coerce_auto_val(val, target_format):
 def _resolve_handled_src(col_lookup, keys):
     return {
         c for k in keys
-        for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k])] if c
+        for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k], core_key=k)] if c
     }
+
+
+def _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan):
+    """
+    Applies Claude AI Agent's complete validated core_mappings as primary column bindings.
+    Any field not mapped by Claude automatically falls back to local deterministic aliases.
+    Returns count of core fields bound by Claude.
+    """
+    overrides = col_lookup.setdefault("claude_overrides", {})
+    if not safe_claude_plan or not isinstance(safe_claude_plan, dict):
+        return 0
+    core = safe_claude_plan.get("core_mappings") or {}
+    bound = 0
+    for ai_key, src_col in core.items():
+        if not src_col or src_col not in source_cols:
+            continue
+        internal_key = CLAUDE_TO_INTERNAL_CORE_KEY.get(ai_key)
+        if not internal_key:
+            continue
+        overrides[internal_key] = src_col
+        bound += 1
+        # Keep line-level companions synchronized if Claude mapped only the primary key
+        if internal_key == "company" and "linecompany" not in overrides and "line_company" not in core:
+            overrides["linecompany"] = src_col
+        if internal_key == "currency" and "linecurrency" not in overrides and "line_currency" not in core:
+            overrides["linecurrency"] = src_col
+    return bound
 
 def _validate_claude_plan_for_template(claude_plan, source_cols, template_schema):
     """Validates any AI mapping plan strictly against source columns, template schema, and allowlists (F-11)."""
@@ -953,21 +987,9 @@ def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_pl
     }
     safe_claude_plan = _validate_claude_plan_for_template(claude_plan, source_cols, tpl_schema)
 
-    # Apply ONLY validated non-critical Claude core hints (critical accounting fields stay strictly deterministic)
+    # Primary: apply Claude AI's complete validated core_mappings (local rules serve as fallback)
     if safe_claude_plan:
-        core = safe_claude_plan.get("core_mappings", {})
-        if core.get("intercompany_affiliate"):
-            cand = core["intercompany_affiliate"]
-            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
-                col_lookup["exact"]["intercompanyaffiliate"] = cand
-                col_lookup["norm"][_norm_token("intercompanyaffiliate")] = cand
-                col_lookup["exact"][cand] = cand
-                col_lookup["norm"][_norm_token(cand)] = cand
-        if core.get("cost_center"):
-            cand = core["cost_center"]
-            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
-                col_lookup["exact"]["costcenter"] = cand
-                col_lookup["norm"][_norm_token("costcenter")] = cand
+        _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan)
 
     line_hdr_cols = {
         str(ws_line.cell(row=5, column=c).value).strip().rstrip("*+"): c
@@ -1068,19 +1090,7 @@ def _plan_single_sheet_mappings(source_cols, ws, col_lookup, claude_plan=None):
     safe_claude_plan = _validate_claude_plan_for_template(claude_plan, source_cols, tpl_schema)
 
     if safe_claude_plan:
-        core = safe_claude_plan.get("core_mappings", {})
-        if core.get("intercompany_affiliate"):
-            cand = core["intercompany_affiliate"]
-            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
-                col_lookup["exact"]["intercompanyaffiliate"] = cand
-                col_lookup["norm"][_norm_token("intercompanyaffiliate")] = cand
-                col_lookup["exact"][cand] = cand
-                col_lookup["norm"][_norm_token(cand)] = cand
-        if core.get("cost_center"):
-            cand = core["cost_center"]
-            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
-                col_lookup["exact"]["costcenter"] = cand
-                col_lookup["norm"][_norm_token("costcenter")] = cand
+        _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan)
 
     handled_tgt = {2, 3, 4, 5, 8, 9, 13, 15, 16, 17, 18, 19, 20, 24, 25, 26, 35, 36, 37, 38, 39, 42, 43, 44, 52, 53, 54, 55, 57, 59, 61, 63, 65}
     handled_src = _resolve_handled_src(col_lookup, (
@@ -1198,7 +1208,7 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
 
     mapped_src_set = {
         c for k in _CORE_SOURCE_ALIASES
-        for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k])] if c
+        for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k], core_key=k)] if c
     }
     mapped_src_set.update(m["source_col"] for m in auto_mappings)
 
@@ -1207,7 +1217,7 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
         if c not in mapped_src_set and not any(str(c).lower().endswith(sfx) for sfx in _SKIP_SOURCE_SUFFIXES) and _norm_token(c) not in ("recordquantity", "accountingjournalreferenceid")
     ]
 
-    interco_src = _resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES["intercompanyaffiliate"])
+    interco_src = _resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES["intercompanyaffiliate"], core_key="intercompanyaffiliate")
     return {
         "source_file": resolved_src,
         "template_file": tpl_path,
@@ -1615,10 +1625,21 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
     wb.close()
     print(f"SUCCESS: 2026 file mapped and saved.\n")
 
+    claude_used = bool(claude_res and claude_res.get("used_ai") and claude_res.get("success"))
+    claude_core_count = len(col_lookup.get("claude_overrides", {}))
+    mapping_engine = "claude_ai" if claude_used else "local_fallback"
+    fallback_reason = None if claude_used else (
+        (claude_res or {}).get("error")
+        if use_claude else "Local Rule Engine explicitly selected"
+    )
+
     return {
         "success": True,
         "integrity_passed": True,
         "integrity_errors": [],
+        "mapping_engine": mapping_engine,
+        "claude_core_fields_mapped": claude_core_count,
+        "fallback_reason": fallback_reason,
         "template_version": "v45.1",
         "source_file": source_file,
         "target_file": output_file,
@@ -1940,10 +1961,21 @@ def process_journal_single_sheet(source_file, excel_template, output_file=None, 
     wb.close()
     print(f"SUCCESS: Single-sheet ({version_id}) file mapped and saved.\n")
 
+    claude_used = bool(claude_res and claude_res.get("used_ai") and claude_res.get("success"))
+    claude_core_count = len(col_lookup.get("claude_overrides", {}))
+    mapping_engine = "claude_ai" if claude_used else "local_fallback"
+    fallback_reason = None if claude_used else (
+        (claude_res or {}).get("error")
+        if use_claude else "Local Rule Engine explicitly selected"
+    )
+
     return {
         "success": True,
         "integrity_passed": True,
         "integrity_errors": [],
+        "mapping_engine": mapping_engine,
+        "claude_core_fields_mapped": claude_core_count,
+        "fallback_reason": fallback_reason,
         "template_version": version_id,
         "source_file": source_file,
         "target_file": output_file,
@@ -1973,7 +2005,7 @@ def resolve_template_path(template_name):
             return find_target_file(tpl["filename"])
     return find_target_file(req)
 
-def process_journal(source_file=None, excel_template=None, output_file=None, output_dir=None, use_claude=False, claude_api_key=None, claude_model=None):
+def process_journal(source_file=None, excel_template=None, output_file=None, output_dir=None, use_claude=True, claude_api_key=None, claude_model=None):
     if excel_template is None:
         excel_template = find_target_file("Import_Accounting_Journal_v45.1.template.xlsx")
     else:
@@ -2015,7 +2047,7 @@ def process_journal(source_file=None, excel_template=None, output_file=None, out
     else:
         return process_journal_single_sheet(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
 
-def process_bulk(source_files, excel_template=None, output_dir=None, output_prefix=None, use_claude=False, claude_api_key=None, claude_model=None):
+def process_bulk(source_files, excel_template=None, output_dir=None, output_prefix=None, use_claude=True, claude_api_key=None, claude_model=None):
     """Processes up to 12 source files sequentially into the selected Workday EIB template."""
     if not source_files:
         raise ValueError("No source files provided for bulk processing.")

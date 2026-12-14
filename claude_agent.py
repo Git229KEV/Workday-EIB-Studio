@@ -65,37 +65,80 @@ ALLOWLISTED_ENUM_SOURCE_FIELDS = frozenset({
 })
 _SAFE_ENUM_VALUE_RE = re.compile(r"^[A-Za-z0-9_\-]{1,24}$")
 
-# F-11: Critical accounting fields remain strictly deterministic (AI cannot remap or override)
-CRITICAL_DETERMINISTIC_CORE_KEYS = frozenset({
-    "header_key",
-    "journal_key",
-    "company",
-    "currency",
-    "ledger_account",
-    "debit",
-    "credit",
-    "accounting_date",
-})
-
-# Non-critical semantic core hints AI is permitted to propose
+# Complete Workday EIB core mapping schema that Claude AI Agent maps end-to-end
+# (Local deterministic engine acts as automatic fallback and enforces post-mapping invariants).
 ALLOWED_AI_CORE_KEYS = frozenset({
     "header_key",
+    "journal_key",
+    "add_only",
+    "submit",
+    "company",
+    "line_company",
+    "currency",
+    "line_currency",
+    "ledger_type",
+    "book_code",
+    "accounting_date",
+    "journal_source",
+    "journal_entry_memo",
+    "journal_ext_ref",
+    "journal_number",
     "line_key",
     "line_order",
-    "company",
     "ledger_account",
     "account_set",
     "debit",
     "credit",
-    "currency",
     "memo",
+    "line_ext_ref",
     "budget_date",
     "cost_center",
     "intercompany_affiliate",
     "spend_category",
     "revenue_category",
     "balancing_worktag",
+    "custom_organization",
+    "custom_worktag_1",
 })
+
+# Anti-swap token sets used for independent validation of AI-proposed debit/credit columns (F-11)
+_EXPLICIT_DEBIT_TOKENS = frozenset({"debit", "debitamount", "dramount", "dr", "debitusd", "amountdebit", "dramt"})
+_EXPLICIT_CREDIT_TOKENS = frozenset({"credit", "creditamount", "cramount", "cr", "creditusd", "amountcredit", "cramt"})
+
+# Mapping from Claude JSON core_mappings keys -> run_agent._CORE_SOURCE_ALIASES keys
+CLAUDE_TO_INTERNAL_CORE_KEY = {
+    "header_key": "headerkey",
+    "journal_key": "journalkey",
+    "add_only": "addonly",
+    "submit": "submit",
+    "company": "company",
+    "line_company": "linecompany",
+    "currency": "currency",
+    "line_currency": "linecurrency",
+    "ledger_type": "ledgertype",
+    "book_code": "bookcode",
+    "accounting_date": "accountingdate",
+    "journal_source": "journalsource",
+    "journal_entry_memo": "journalentrymemo",
+    "journal_ext_ref": "journalextref",
+    "journal_number": "journalnumber",
+    "line_key": "row_id",
+    "line_order": "lineorder",
+    "ledger_account": "ledgeraccount",
+    "account_set": "accountset",
+    "debit": "debitamount",
+    "credit": "creditamount",
+    "memo": "linememo",
+    "line_ext_ref": "lineextref",
+    "budget_date": "budgetdate",
+    "cost_center": "costcenter",
+    "intercompany_affiliate": "intercompanyaffiliate",
+    "spend_category": "spendcategory",
+    "revenue_category": "revenuecategory",
+    "balancing_worktag": "balancingworktagaffiliate",
+    "custom_organization": "customorganization",
+    "custom_worktag_1": "customworktag1",
+}
 
 # Target Workday headers AI is allowed to map non-critical source columns to (normalized tokens)
 AI_MAPPABLE_TARGET_HEADERS_NORM = frozenset({
@@ -417,7 +460,7 @@ def validate_ai_mapping_response(
     if _contains_suspicious_payload(reasoning_summary):
         raise UserValidationError("AI mapping response contained unsafe content.")
 
-    # Validate core_mappings (non-critical hints only; critical fields ignored/rejected if malicious)
+    # Validate full-schema core_mappings proposed by Claude AI with independent safety invariants (F-11)
     raw_core = parsed.get("core_mappings", {})
     if raw_core is None:
         raw_core = {}
@@ -433,15 +476,25 @@ def validate_ai_mapping_response(
             continue
         if not isinstance(v, str) or _contains_suspicious_payload(v):
             raise UserValidationError(f"AI mapping response referenced invalid value for '{k}'.")
-        # Critical accounting fields are strictly controlled by deterministic local rules
-        if k in CRITICAL_DETERMINISTIC_CORE_KEYS:
+        v_clean = v.strip()
+        if not v_clean:
             continue
-        if _norm_token(v) in CRITICAL_SOURCE_TOKENS:
-            raise UserValidationError(f"AI mapping response attempted to reassign critical column '{v}'.")
-        if v not in source_col_set:
-            # Skip non-critical core hint if not present in this file's columns
+        if v_clean not in source_col_set:
+            # Skip optional unpresent column hints without failing the entire plan
             continue
-        validated_core[k] = v
+        v_norm = _norm_token(v_clean)
+        # Anti-swap safety guard: never allow Debit/Credit inversion
+        if k == "debit" and v_norm in _EXPLICIT_CREDIT_TOKENS:
+            raise UserValidationError(f"AI mapping attempted to map credit column '{v_clean}' to Debit Amount.")
+        if k == "credit" and v_norm in _EXPLICIT_DEBIT_TOKENS:
+            raise UserValidationError(f"AI mapping attempted to map debit column '{v_clean}' to Credit Amount.")
+        # Prevent debit/credit columns from being hijacked into non-amount fields
+        if k not in ("debit", "credit") and (v_norm in _EXPLICIT_DEBIT_TOKENS or v_norm in _EXPLICIT_CREDIT_TOKENS):
+            raise UserValidationError(f"AI mapping attempted to reassign amount column '{v_clean}' to '{k}'.")
+        validated_core[k] = v_clean
+
+    if validated_core.get("debit") and validated_core.get("credit") and validated_core["debit"] == validated_core["credit"]:
+        raise UserValidationError("AI mapping mapped both Debit Amount and Credit Amount to the same source column.")
 
     # Build authoritative lookup of valid target sheets & headers from the actual loaded template
     valid_sheets: dict[str, dict[str, dict]] = {}
@@ -879,24 +932,51 @@ class ClaudeAgent:
                 "fallback_to_rules": True,
             }
 
-        system_prompt = f"""You are the Workday Accounting Journal EIB Ingest AI Agent.
-Your job is to propose semantic column mappings ONLY from source accounting column names/types to Workday EIB spreadsheet columns.
-Critical financial fields (Debit, Credit, Company, Currency, Ledger Account, Accounting Date, Header Key) are enforced locally and must not be remapped.
+        system_prompt = f"""You are the PRIMARY Workday Accounting Journal EIB Ingest AI Agent.
+Your job is to handle the ENTIRE semantic column mapping from raw source accounting columns (names + inferred data types) to official Workday EIB spreadsheet columns (Headers, Lines, Worktags, and Extra Columns).
+The local deterministic engine is used ONLY as a fallback if you are unavailable or for any field left null. All workbook writes and accounting balance invariants ($0.00 Debit/Credit variance) are verified independently locally.
 
 You MUST adhere to the following domain skill instructions:
 {self.skill_text}
 
 OUTPUT INSTRUCTION:
 Return ONLY a valid JSON object (no markdown code blocks, no preamble, no commentary outside JSON).
+Map EVERY applicable source column in core_mappings using the EXACT source column name (or null if absent), and place any additional template columns in auto_discovered_mappings.
 The JSON must strictly follow this exact schema (no extra keys):
 {{
-  "reasoning_summary": "High-level explanation of source schema and mapping strategy",
+  "reasoning_summary": "High-level explanation of source schema and complete mapping strategy",
   "core_mappings": {{
-    "cost_center": "source_column_name or null",
-    "intercompany_affiliate": "source_column_name or null",
-    "spend_category": "source_column_name or null",
-    "revenue_category": "source_column_name or null",
-    "balancing_worktag": "source_column_name or null"
+    "header_key": "exact_source_column_name or null",
+    "journal_key": "exact_source_column_name or null",
+    "add_only": "exact_source_column_name or null",
+    "submit": "exact_source_column_name or null",
+    "company": "exact_source_column_name or null",
+    "line_company": "exact_source_column_name or null",
+    "currency": "exact_source_column_name or null",
+    "line_currency": "exact_source_column_name or null",
+    "ledger_type": "exact_source_column_name or null",
+    "book_code": "exact_source_column_name or null",
+    "accounting_date": "exact_source_column_name or null",
+    "journal_source": "exact_source_column_name or null",
+    "journal_entry_memo": "exact_source_column_name or null",
+    "journal_ext_ref": "exact_source_column_name or null",
+    "journal_number": "exact_source_column_name or null",
+    "line_key": "exact_source_column_name or null",
+    "line_order": "exact_source_column_name or null",
+    "ledger_account": "exact_source_column_name or null",
+    "account_set": "exact_source_column_name or null",
+    "debit": "exact_source_column_name or null",
+    "credit": "exact_source_column_name or null",
+    "memo": "exact_source_column_name or null",
+    "line_ext_ref": "exact_source_column_name or null",
+    "budget_date": "exact_source_column_name or null",
+    "cost_center": "exact_source_column_name or null",
+    "intercompany_affiliate": "exact_source_column_name or null",
+    "spend_category": "exact_source_column_name or null",
+    "revenue_category": "exact_source_column_name or null",
+    "balancing_worktag": "exact_source_column_name or null",
+    "custom_organization": "exact_source_column_name or null",
+    "custom_worktag_1": "exact_source_column_name or null"
   }},
   "auto_discovered_mappings": [
     {{

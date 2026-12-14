@@ -4,8 +4,8 @@
 
 ### Enterprise Desktop Application & Automated Data Transformation Engine (`v45.1` – `v48.0`)
 
-[![Release](https://img.shields.io/badge/Release-v2.0.4-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.0.4)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.0.4/WorkdayEIBStudio.exe)
+[![Release](https://img.shields.io/badge/Release-v2.1.0-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.1.0)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.0/WorkdayEIBStudio.exe)
 [![Workday EIB](https://img.shields.io/badge/Workday%20EIB-v45.1%20%7C%20v46.0%20%7C%20v47.0%20%7C%20v48.0-f59e0b?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Architecture](https://img.shields.io/badge/Engine-Dual%20Engine%20(Local%20%2B%20Claude%20AI)-8b5cf6?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Balance Verification](https://img.shields.io/badge/Debit%2FCredit%20Variance-%240.00%20(100%25%20Balanced)-10b981?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.0.4/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Windows Executable (WorkdayEIBStudio.exe — v2.0.4)</strong></a>
+  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.0/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Windows Executable (WorkdayEIBStudio.exe — v2.1.0)</strong></a>
   &nbsp;•&nbsp;
   <a href="./SECURITY.md"><strong>Security &amp; Hardening Guide</strong></a>
   &nbsp;•&nbsp;
@@ -254,7 +254,7 @@ The application window is organized into a **12-column split-grid workbench** wi
 ### Method A: Using the Enterprise Desktop Application (`WorkdayEIBStudio.exe`)
 
 > [!TIP]
-> **No Python installation is required** to run the standalone executable. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.0.4/WorkdayEIBStudio.exe) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page and double-click it to launch. See [`SECURITY.md`](./SECURITY.md) for credential storage, migration, and AI privacy controls.
+> **No Python installation is required** to run the standalone executable. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.0/WorkdayEIBStudio.exe) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page and double-click it to launch. See [`SECURITY.md`](./SECURITY.md) for credential storage, migration, and AI privacy controls.
 
 #### Step 1 — Browse & Upload Your Source Accounting File(s) (Panel 1 — Single or Bulk Max 12)
 1. Next to the `"Select or browse source accounting file(s) — single or bulk (max 12)..."` input box in **Panel 1 (`Source Accounting File`)**, click **`Browse File...`**.
@@ -446,7 +446,7 @@ CSV-to-EIB-Agent/
 
 ## Building the Standalone Executable (`WorkdayEIBStudio.exe`)
 
-To rebuild [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.0.4) from source using PyInstaller:
+To rebuild [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.1.0) from source using PyInstaller:
 
 ```powershell
 python -m pip install -r requirements-dev.txt

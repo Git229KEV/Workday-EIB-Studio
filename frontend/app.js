@@ -758,7 +758,7 @@
         icon.style.color = "#A5B4FC";
         icon.innerHTML = `<i data-lucide="bot" class="w-3.5 h-3.5"></i>`;
       }
-      name.innerText = shortModel;
+      name.innerText = `${shortModel} (Primary)`;
       dot.style.backgroundColor = "#818CF8";
     } else {
       if (icon) {
@@ -766,7 +766,7 @@
         icon.style.color = "var(--success)";
         icon.innerHTML = `<i data-lucide="cpu" class="w-3.5 h-3.5"></i>`;
       }
-      name.innerText = "Local Rule Engine";
+      name.innerText = "Local Engine (Fallback)";
       dot.style.backgroundColor = "var(--success)";
     }
     updateIngestButtonState();
@@ -797,9 +797,9 @@
       );
       if (res && res.migration_notice) logToConsole(`[Security] ${res.migration_notice}`);
       if (isClaudeAiActive) {
-        logToConsole(`[Engine] Claude AI Agent opted-in (Model: ${res.model} | Privacy: schema-only metadata).`);
+        logToConsole(`[Engine] Claude AI Agent active as primary full-schema mapper (Model: ${res.model} | Local Rule Engine ready as fallback).`);
       } else {
-        logToConsole("[Engine] Local Rule Engine active (100% offline deterministic mapping).");
+        logToConsole("[Engine] Local Rule Engine active in fallback mode (configure & opt-in Claude AI in Engine Settings for AI-primary mapping).");
       }
       updateTopEngineBadge();
     } catch (e) {
@@ -1362,8 +1362,10 @@
       fileEntry.total_rows = lines;
       fileEntry.output_id = lastGeneratedOutputId;
 
-      if (summary.claude_ai && summary.claude_ai.used_ai) {
-        logToConsole(`[Claude AI] Model: ${summary.claude_ai.model} | Privacy: ${summary.claude_ai.privacy_mode || "schema_only"}`);
+      if (summary.mapping_engine === "claude_ai" && summary.claude_ai && summary.claude_ai.used_ai) {
+        const coreCount = summary.claude_core_fields_mapped ?? 0;
+        const autoCount = (summary.auto_mapped_columns || []).length;
+        logToConsole(`[Claude AI] Primary mapper handled full schema (${coreCount} core fields · ${autoCount} extra cols | Model: ${summary.claude_ai.model} | Privacy: ${summary.claude_ai.privacy_mode || "schema_only"})`);
         if (summary.claude_ai.reasoning_summary) {
           logToConsole(`[Claude AI] Reasoning: ${summary.claude_ai.reasoning_summary}`);
           const reasonEl = document.getElementById("claudeReasoningText");
@@ -1373,6 +1375,8 @@
         if (reviews.length > 0) {
           logToConsole(`[Claude AI] ${reviews.length} low-confidence mapping(s) withheld for human review.`);
         }
+      } else {
+        logToConsole(`[Fallback] Local Rule Engine completed mapping${summary.fallback_reason ? " (" + summary.fallback_reason + ")" : ""}.`);
       }
 
       logToConsole(`[Ingest] Mapped ${lines} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);

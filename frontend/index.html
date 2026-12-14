@@ -622,25 +622,25 @@
         <div class="space-y-2">
           <label class="field-label block">Active mapping engine</label>
           <div class="engine-mode-grid">
-            <div id="engineCardLocal" tabindex="0" class="template-card is-selected flex flex-col justify-between gap-2">
+            <div id="engineCardClaude" tabindex="0" class="template-card is-selected flex flex-col justify-between gap-2">
               <div class="flex items-center justify-between gap-2">
-                <i data-lucide="cpu" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
-                <input type="radio" name="engineModeRadio" id="radioEngineLocal" value="local" checked class="accent-emerald-500">
+                <i data-lucide="bot" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+                <input type="radio" name="engineModeRadio" id="radioEngineClaude" value="claude" checked class="accent-emerald-500">
               </div>
               <div>
-                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine (Default)</div>
-                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Deterministic, 100% offline matching. No external data transmission.</p>
+                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (Primary)</div>
+                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Handles full Workday EIB mapping via Anthropic API, with automatic local fallback.</p>
               </div>
             </div>
 
-            <div id="engineCardClaude" tabindex="0" class="template-card flex flex-col justify-between gap-2">
+            <div id="engineCardLocal" tabindex="0" class="template-card flex flex-col justify-between gap-2">
               <div class="flex items-center justify-between gap-2">
-                <i data-lucide="bot" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
-                <input type="radio" name="engineModeRadio" id="radioEngineClaude" value="claude" class="accent-emerald-500">
+                <i data-lucide="cpu" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
+                <input type="radio" name="engineModeRadio" id="radioEngineLocal" value="local" class="accent-emerald-500">
               </div>
               <div>
-                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (Opt-In)</div>
-                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Schema-only metadata mapping via Anthropic API for novel ERP schemas.</p>
+                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine (Fallback)</div>
+                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Deterministic 100% offline fallback engine. Used automatically if Claude AI is unavailable.</p>
               </div>
             </div>
           </div>
@@ -689,7 +689,7 @@
               <span>Latest AI reasoning summary</span>
             </div>
             <div id="claudeReasoningText" class="text-[11.5px] leading-snug max-h-20 overflow-y-auto" style="color: var(--text-secondary);">
-              Schema-only mode active. Critical fields (Debit, Credit, Company, Currency, Ledger Account) are enforced locally.
+              Claude AI handles complete header, line, and worktag column mapping using schema-only metadata; Local Rule Engine acts as automatic offline fallback and enforces $0.00 balance invariants.
             </div>
           </div>
 

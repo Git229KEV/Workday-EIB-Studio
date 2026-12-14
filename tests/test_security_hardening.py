@@ -696,3 +696,114 @@ def test_formula_injection_neutralized_while_preserving_numbers(isolated_appdata
     ws_lines = wb[run_agent.SHEET_LINES]
     assert ws_lines.cell(row=6, column=20).value == "'=1+1"
     wb.close()
+
+
+# ==============================================================================
+# CLAUDE-PRIMARY FULL MAPPING + LOCAL RULE ENGINE AUTOMATIC FALLBACK
+# ==============================================================================
+def test_claude_primary_handles_entire_mapping_on_novel_erp_schema(isolated_appdata, tmp_path, monkeypatch):
+    """Proves Claude AI Agent maps ALL header, line, and worktag fields end-to-end on a non-standard ERP schema."""
+    fake_kr = InMemoryKeyring()
+    monkeypatch.setattr(claude_agent, "keyring", fake_kr)
+    monkeypatch.setattr(claude_agent, "_get_legacy_config_candidates", lambda: [])
+
+    agent = claude_agent.ClaudeAgent()
+    agent.set_config(api_key="sk-ant-primary-full-test-1234", ai_consent_acknowledged=True, ai_enabled=True)
+    monkeypatch.setattr(claude_agent, "_agent_instance", agent)
+
+    # Custom ERP headers that do NOT match any local deterministic alias
+    novel_csv = tmp_path / "novel_erp.csv"
+    novel_csv.write_text(
+        "BatchRef,SeqNum,EntityOrg,CurrISO,TxnDt,GL_Code,Dr_Val,Cr_Val,Narr,DeptNum,PartnerCo\n"
+        "ERP-2026-01,1,LE02,USD,2026-03-15,74900,500.00,0.00,Cloud Hosting,90,LE_04\n"
+        "ERP-2026-01,2,LE02,USD,2026-03-15,10000,0.00,500.00,NULL,0,\n",
+        encoding="utf-8",
+    )
+
+    full_ai_response = {
+        "reasoning_summary": "Mapped complete custom ERP schema to Workday v45.1 headers, lines, and worktags.",
+        "core_mappings": {
+            "journal_key": "BatchRef",
+            "line_key": "SeqNum",
+            "line_order": "SeqNum",
+            "company": "EntityOrg",
+            "currency": "CurrISO",
+            "accounting_date": "TxnDt",
+            "ledger_account": "GL_Code",
+            "debit": "Dr_Val",
+            "credit": "Cr_Val",
+            "memo": "Narr",
+            "cost_center": "DeptNum",
+            "intercompany_affiliate": "PartnerCo",
+        },
+        "auto_discovered_mappings": [],
+        "special_rules": {
+            "strip_intercompany_underscores": True,
+            "pad_cost_center_3_digits": True,
+            "zero_amounts_as_float": True,
+        },
+    }
+    monkeypatch.setattr(agent, "_call_anthropic_api", lambda *a, **k: (json.dumps(full_ai_response), {}))
+
+    out_xlsx = tmp_path / "claude_primary_out.xlsx"
+    res = run_agent.process_journal(str(novel_csv), "v45", output_file=str(out_xlsx), use_claude=True)
+
+    assert res["success"] is True
+    assert res["mapping_engine"] == "claude_ai"
+    assert res["claude_core_fields_mapped"] >= 12
+    assert res["is_balanced"] is True
+    assert res["total_debit"] == 500.0
+    assert res["total_credit"] == 500.0
+    assert res["spend_categories_mapped"] == 1
+
+    wb = openpyxl.load_workbook(str(out_xlsx), data_only=True)
+    ws_hdr = wb[run_agent.SHEET_HEADER]
+    ws_lines = wb[run_agent.SHEET_LINES]
+    assert ws_hdr.cell(row=6, column=6).value == "ERP-2026-01"
+    assert ws_hdr.cell(row=6, column=12).value == "LE02"
+    assert ws_lines.cell(row=6, column=6).value == 74900
+    assert ws_lines.cell(row=6, column=10).value == 500.0
+    assert ws_lines.cell(row=6, column=20).value == "Cloud Hosting"
+    assert ws_lines.cell(row=7, column=20).value is None  # NULL memo strictly blank
+    assert ws_lines.cell(row=6, column=27).value == "090"  # 3-digit padded cost center
+    assert ws_lines.cell(row=6, column=29).value == "LE04"  # underscore stripped affiliate
+    wb.close()
+
+
+def test_local_engine_automatic_fallback_when_claude_fails_or_swaps_debit_credit(isolated_appdata, tmp_path, monkeypatch):
+    """Proves Local Rule Engine automatically takes over when Claude fails or tries to swap debit/credit."""
+    fake_kr = InMemoryKeyring()
+    monkeypatch.setattr(claude_agent, "keyring", fake_kr)
+    monkeypatch.setattr(claude_agent, "_get_legacy_config_candidates", lambda: [])
+
+    agent = claude_agent.ClaudeAgent()
+    agent.set_config(api_key="sk-ant-fallback-test-1234", ai_consent_acknowledged=True, ai_enabled=True)
+    monkeypatch.setattr(claude_agent, "_agent_instance", agent)
+
+    # Anti-swap validation rejects inverted DebitAmount/CreditAmount in core_mappings
+    with pytest.raises(security_utils.UserValidationError):
+        claude_agent.validate_ai_mapping_response(
+            {
+                "reasoning_summary": "bad swap",
+                "core_mappings": {"debit": "CreditAmount", "credit": "DebitAmount"},
+                "auto_discovered_mappings": [],
+            },
+            ["DebitAmount", "CreditAmount"],
+        )
+
+    # When Claude API throws a network error, run_agent seamlessly falls back to Local Rule Engine
+    def boom_api(*a, **k):
+        raise RuntimeError("Network unreachable")
+
+    monkeypatch.setattr(agent, "_call_anthropic_api", boom_api)
+
+    std_csv = tmp_path / "std_fallback.csv"
+    std_csv.write_bytes(_make_valid_csv_bytes(balanced=True))
+    out_xlsx = tmp_path / "fallback_out.xlsx"
+    res = run_agent.process_journal(str(std_csv), "v45", output_file=str(out_xlsx), use_claude=True)
+
+    assert res["success"] is True
+    assert res["mapping_engine"] == "local_fallback"
+    assert res["is_balanced"] is True
+    assert res["total_debit"] == 100.0
+    assert out_xlsx.is_file()

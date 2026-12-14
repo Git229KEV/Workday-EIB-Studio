@@ -529,12 +529,12 @@ class DesktopApi:
             return safe_error("analyze_schema", e, "Schema analysis failed.")
 
     def process_journal(
-        self, file_id, target_template="v45", output_dir_id=None, output_filename=None, use_claude=False
+        self, file_id, target_template="v45", output_dir_id=None, output_filename=None, use_claude=True
     ):
         """
         Executes Workday EIB ingestion for a registered source file_id into a registered output_dir_id.
-        Enforces server-side filename sanitization, path containment, TOCTOU re-validation,
-        explicit AI opt-in, and post-mapping accounting integrity checks.
+        Claude AI Agent handles the full mapping when configured & opted-in; Local Rule Engine serves
+        as automatic fallback whenever Claude is unavailable, offline, not opted-in, or disabled by policy.
         """
         try:
             self._assert_trusted_origin()
@@ -551,17 +551,22 @@ class DesktopApi:
             if not is_within_root(out_path, approved_dir):
                 raise UserValidationError("Output path escaped the approved destination directory.")
 
-            # F-07: Only allow external AI when explicitly requested AND user opted in AND policy permits
+            # Primary: Claude AI Agent (when opted-in & permitted by policy); Fallback: Local Rule Engine
             effective_use_claude = False
+            fallback_reason = None
             if bool(use_claude):
                 if is_external_ai_disabled_by_policy():
-                    raise UserValidationError("External AI mapping is disabled by organization policy.")
-                agent = get_claude_agent()
-                if not agent.is_opted_in():
-                    raise UserValidationError(
-                        "External AI mapping requires explicit opt-in and consent acknowledgement in Engine Settings."
-                    )
-                effective_use_claude = True
+                    fallback_reason = "External AI disabled by organization policy; fell back to Local Rule Engine."
+                else:
+                    agent = get_claude_agent()
+                    if agent.is_opted_in():
+                        effective_use_claude = True
+                    elif not agent.is_available():
+                        fallback_reason = "Anthropic API key not configured; fell back to Local Rule Engine."
+                    else:
+                        fallback_reason = "Claude AI opt-in consent not enabled; fell back to Local Rule Engine."
+            else:
+                fallback_reason = "Local Rule Engine (Fallback Mode) selected."
 
             target_path = resolve_target_file(tpl_id)
             res = run_agent_process(
@@ -592,6 +597,9 @@ class DesktopApi:
             # Strip internal filesystem paths before returning summary to frontend
             safe_summary = {
                 "template_version": res.get("template_version"),
+                "mapping_engine": res.get("mapping_engine", "local_fallback"),
+                "claude_core_fields_mapped": res.get("claude_core_fields_mapped", 0),
+                "fallback_reason": res.get("fallback_reason") or fallback_reason,
                 "total_journals": res.get("total_journals", 0),
                 "total_lines_written": res.get("total_lines_written", 0),
                 "total_source_rows": res.get("total_source_rows", 0),
@@ -629,7 +637,7 @@ class DesktopApi:
             return safe_error("process_journal", e, "Journal ingestion failed. Check the application log.")
 
     def process_bulk(
-        self, file_ids, target_template="v45", output_dir_id=None, output_prefix=None, use_claude=False
+        self, file_ids, target_template="v45", output_dir_id=None, output_prefix=None, use_claude=True
     ):
         """Bulk processes up to 12 registered file_ids into a registered output_dir_id."""
         try:
