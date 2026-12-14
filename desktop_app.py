@@ -799,9 +799,10 @@ def start_desktop_app():
     window = webview.create_window(
         title="Workday Accounting Journal EIB Ingest Studio — Enterprise Desktop",
         url=html_path,
-        width=1360,
-        height=860,
-        min_size=(1100, 700),
+        width=1280,
+        height=800,
+        min_size=(820, 580),
+        resizable=True,
         text_select=True,
         confirm_close=False,
         js_api=api,

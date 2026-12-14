@@ -36,6 +36,12 @@
       font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
       font-size: 13px;
       line-height: 1.45;
+      color-scheme: dark;
+    }
+
+    select.surface-input option {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
     }
 
     button:focus-visible,
@@ -47,7 +53,7 @@
     }
 
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: var(--bg-app); }
+    ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #334257; }
 
@@ -55,7 +61,7 @@
       background-color: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 20px;
+      padding: 18px 20px;
     }
 
     .surface-input {
@@ -63,22 +69,24 @@
       border: 1px solid var(--border);
       color: var(--text-primary);
       border-radius: 8px;
+      min-width: 0;
       transition: border-color 150ms ease, background-color 150ms ease;
     }
     .surface-input::placeholder { color: var(--text-muted); }
     .surface-input:focus { border-color: var(--border-focus); outline: none; }
 
-    .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
-    .field-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+    .section-title { font-size: 14.5px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
+    .field-label { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
     .badge-pill {
-      font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 9999px;
-      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 9999px;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     }
     .mono { font-family: 'Cascadia Code', 'Consolas', monospace; }
 
     .btn-primary {
       background-color: var(--accent); color: #04130D; font-weight: 600; font-size: 13px;
       border: 1px solid transparent; border-radius: 8px; box-shadow: 0 0 0 4px var(--accent-subtle);
+      white-space: nowrap;
       transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease; cursor: pointer;
     }
     .btn-primary:hover:not(:disabled) { background-color: var(--accent-hover); }
@@ -89,7 +97,7 @@
 
     .btn-secondary {
       background-color: transparent; color: var(--text-primary); border: 1px solid var(--border);
-      font-weight: 500; font-size: 13px; border-radius: 8px;
+      font-weight: 500; font-size: 13px; border-radius: 8px; white-space: nowrap;
       transition: background-color 150ms ease, border-color 150ms ease; cursor: pointer;
     }
     .btn-secondary:hover:not(:disabled) { background-color: rgba(241, 245, 249, 0.05); border-color: #36475e; }
@@ -97,15 +105,16 @@
 
     .btn-tertiary {
       background-color: transparent; color: var(--text-secondary); border: none;
-      font-weight: 500; font-size: 13px; border-radius: 6px; padding: 4px 8px;
-      display: inline-flex; align-items: center; gap: 6px;
+      font-weight: 500; font-size: 12.5px; border-radius: 6px; padding: 4px 8px;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
       transition: color 150ms ease, background-color 150ms ease; cursor: pointer;
     }
     .btn-tertiary:hover:not(:disabled) { color: var(--text-primary); background-color: rgba(241, 245, 249, 0.06); }
 
     .template-card {
       background-color: var(--bg-input); border: 1px solid var(--border); border-radius: 10px;
-      padding: 12px; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease;
+      padding: 12px; cursor: pointer; min-width: 0;
+      transition: border-color 150ms ease, background-color 150ms ease;
     }
     .template-card:hover { border-color: #3a4c63; }
     .template-card.is-selected { background-color: var(--accent-subtle); border: 1.5px solid var(--accent); }
@@ -129,7 +138,7 @@
     .step-badge.is-done { background-color: var(--accent-subtle); border-color: var(--accent); color: var(--success); }
 
     .console-body {
-      font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 12.5px; line-height: 1.55;
+      font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 12px; line-height: 1.55;
       background-color: var(--bg-input); color: var(--text-secondary);
     }
 
@@ -140,88 +149,90 @@
 <body class="h-screen overflow-hidden flex flex-col antialiased selection:bg-emerald-500">
 
   <!-- HEADER -->
-  <header class="titlebar shrink-0 px-5 py-3 flex items-center justify-between border-b" style="background-color: var(--bg-card); border-color: var(--border);">
-    <div class="flex items-center gap-3">
+  <header class="titlebar shrink-0 px-5 py-2.5 flex items-center justify-between gap-3 border-b" style="background-color: var(--bg-card); border-color: var(--border);">
+    <div class="flex items-center gap-3 min-w-0">
       <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background-color: var(--accent-subtle); border: 1px solid rgba(16,185,129,0.35);">
         <i data-lucide="layers" class="w-4 h-4" style="color: var(--accent);"></i>
       </div>
-      <div>
-        <h1 class="font-semibold text-[15px] tracking-tight" style="color: var(--text-primary);">Workday Accounting Journal EIB Ingest Studio</h1>
+      <div class="min-w-0">
+        <h1 class="font-semibold text-[14px] tracking-tight truncate" style="color: var(--text-primary);">Workday Accounting Journal EIB Ingest Studio</h1>
       </div>
     </div>
 
-    <div class="no-drag flex items-center">
+    <div class="no-drag flex items-center shrink-0">
       <button
         id="topEngineBtn"
         type="button"
-        class="btn-secondary inline-flex items-center gap-2.5 px-3 py-1.5"
+        class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5"
         title="Configure ingestion engine: Local Rule Engine vs. Claude AI Agent"
       >
-        <span id="topEngineIcon" class="w-5 h-5 rounded-md flex items-center justify-center" style="background-color: var(--accent-subtle); color: var(--success);">
+        <span id="topEngineIcon" class="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style="background-color: var(--accent-subtle); color: var(--success);">
           <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
         </span>
         <span class="flex items-center gap-2">
-          <span id="topEngineName" class="text-[13px] font-medium" style="color: var(--text-primary);">Local Rule Engine</span>
-          <span id="topEngineDot" class="w-2 h-2 rounded-full" style="background-color: var(--success);"></span>
+          <span id="topEngineName" class="text-[12.5px] font-medium whitespace-nowrap" style="color: var(--text-primary);">Local Rule Engine</span>
+          <span id="topEngineDot" class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--success);"></span>
         </span>
       </button>
     </div>
   </header>
 
-  <!-- MAIN TWO-COLUMN DESKTOP WORKBENCH -->
-  <main class="flex-1 min-h-0 w-full max-w-[1600px] mx-auto grid grid-cols-12 gap-4 p-4 overflow-hidden">
+  <!-- MAIN RESPONSIVE TWO-COLUMN DESKTOP WORKBENCH -->
+  <main class="workbench-main">
 
     <!-- LEFT COLUMN: 3-Step Workflow + Sticky Footer -->
-    <div class="col-span-7 flex flex-col min-h-0 rounded-xl overflow-hidden" style="background-color: transparent;">
-      <div class="flex-1 overflow-y-auto pr-1 space-y-4 pb-4">
+    <div class="workbench-left rounded-xl overflow-hidden">
+      <div class="workbench-left-scroll flex-1 min-h-0 overflow-y-auto pr-1 space-y-3.5 pb-3">
 
         <!-- STEP 1 -->
-        <section id="step1Card" class="surface-card space-y-4">
+        <section id="step1Card" class="surface-card space-y-3.5">
           <div id="step1Trigger" class="flex items-center justify-between gap-3 cursor-pointer select-none" tabindex="0" role="button" aria-expanded="true">
             <div class="flex items-center gap-3 min-w-0">
               <span id="step1Badge" class="step-badge">1</span>
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="section-title">Source accounting data</h2>
-                  <span id="step1SummaryInline" class="hidden text-[13px] truncate" style="color: var(--text-secondary);"></span>
+                  <span id="step1SummaryInline" class="hidden text-[12.5px] truncate" style="color: var(--text-secondary);"></span>
                 </div>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="bulkCountBadge" class="badge-pill mono" style="background-color: var(--bg-input); border: 1px solid var(--border); color: var(--text-secondary);">0 / 12 queued</span>
-              <span id="step1EditHint" class="hidden text-[12px] font-medium" style="color: var(--accent);">Edit</span>
-              <i id="step1Chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform" style="color: var(--text-muted);"></i>
+              <span id="step1EditHint" class="hidden text-[12px] font-medium whitespace-nowrap" style="color: var(--accent);">Edit</span>
+              <i id="step1Chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform shrink-0" style="color: var(--text-muted);"></i>
             </div>
           </div>
 
-          <div id="step1Body" class="space-y-4 pt-2 border-t" style="border-color: var(--border);">
-            <div class="grid grid-cols-2 gap-2 p-1 rounded-lg" style="background-color: var(--bg-input); border: 1px solid var(--border);">
-              <button type="button" id="tabSourceUpload" class="px-3 py-1.5 rounded-md text-[13px] font-medium flex items-center justify-center gap-2 transition">
-                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+          <div id="step1Body" class="space-y-3.5 pt-2.5 border-t" style="border-color: var(--border);">
+            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-lg" style="background-color: var(--bg-input); border: 1px solid var(--border);">
+              <button type="button" id="tabSourceUpload" class="px-3 py-1.5 rounded-md text-[12.5px] font-medium flex items-center justify-center gap-2 transition whitespace-nowrap">
+                <i data-lucide="upload" class="w-3.5 h-3.5 shrink-0"></i>
                 <span>Upload local file</span>
               </button>
-              <button type="button" id="tabSourceFabric" class="px-3 py-1.5 rounded-md text-[13px] font-medium flex items-center justify-center gap-2 transition">
-                <i data-lucide="database" class="w-3.5 h-3.5"></i>
+              <button type="button" id="tabSourceFabric" class="px-3 py-1.5 rounded-md text-[12.5px] font-medium flex items-center justify-center gap-2 transition whitespace-nowrap">
+                <i data-lucide="database" class="w-3.5 h-3.5 shrink-0"></i>
                 <span>Query Microsoft Fabric</span>
               </button>
             </div>
 
             <!-- MODE A: Local File Upload -->
-            <div id="sourceUploadPane" class="space-y-3">
-              <div class="flex items-center gap-2">
-                <input type="text" id="sourcePathInput" readonly placeholder="Select source accounting file(s) — single or bulk (max 12)…" class="surface-input mono flex-1 px-3 py-2 text-[13px]" />
-                <button type="button" id="btnBrowseSource" class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0" title="Browse local drive for 1 to 12 source files (.xlsx or .csv)">
-                  <i data-lucide="folder-search" class="w-4 h-4" style="color: var(--text-secondary);"></i>
-                  <span>Browse File…</span>
-                </button>
-                <button type="button" id="btnAddMoreFiles" class="btn-secondary hidden px-3 py-2 inline-flex items-center gap-1.5 shrink-0" title="Add more files to the queue (max 12)">
-                  <i data-lucide="plus" class="w-4 h-4"></i>
-                  <span>Add</span>
-                </button>
-                <button type="button" id="btnClearAllFiles" class="btn-tertiary hidden shrink-0" title="Clear all selected source files">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
-                  <span>Clear</span>
-                </button>
+            <div id="sourceUploadPane" class="space-y-2.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="sourcePathInput" readonly placeholder="Select source accounting file(s) — single or bulk (max 12)…" class="surface-input mono flex-1 px-3 py-2 text-[12.5px]" />
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" id="btnBrowseSource" class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0" title="Browse local drive for 1 to 12 source files (.xlsx or .csv)">
+                    <i data-lucide="folder-search" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
+                    <span>Browse File…</span>
+                  </button>
+                  <button type="button" id="btnAddMoreFiles" class="btn-secondary hidden px-3 py-2 inline-flex items-center gap-1.5 shrink-0" title="Add more files to the queue (max 12)">
+                    <i data-lucide="plus" class="w-4 h-4 shrink-0"></i>
+                    <span>Add</span>
+                  </button>
+                  <button type="button" id="btnClearAllFiles" class="btn-tertiary hidden shrink-0" title="Clear all selected source files">
+                    <i data-lucide="trash-2" class="w-4 h-4 shrink-0"></i>
+                    <span>Clear</span>
+                  </button>
+                </div>
                 <input type="file" id="fallbackFileInput" class="hidden" accept=".xlsx,.csv" multiple />
               </div>
               <p class="text-[12px]" style="color: var(--text-muted);">Strictly accepts <span class="mono">.xlsx</span> and <span class="mono">.csv</span> files up to 20 MiB each (max 12 files per batch).</p>
@@ -230,76 +241,76 @@
             <!-- MODE B: Microsoft Fabric Direct Query -->
             <div id="sourceFabricPane" class="hidden space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg" style="background-color: var(--bg-input); border: 1px solid var(--border);">
-                <div class="flex items-center gap-2 text-[13px]">
-                  <i data-lucide="cloud" class="w-4 h-4" style="color: var(--text-secondary);"></i>
+                <div class="flex items-center gap-1.5 text-[12.5px] min-w-0 flex-wrap">
+                  <i data-lucide="cloud" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
                   <span style="color: var(--text-secondary);">Microsoft Fabric ›</span>
                   <span id="fabricWorkspaceLabel" class="font-medium" style="color: var(--text-primary);">OneView-Prod</span>
                   <span style="color: var(--text-muted);">›</span>
                   <span id="fabricDatabaseLabel" class="mono text-[12px]" style="color: var(--accent);">wh_oneview</span>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 shrink-0">
                   <span id="fabricConnBadge" class="badge-pill" style="background-color: rgba(251,191,36,0.12); color: var(--warning);">Endpoint not set</span>
                   <button type="button" id="btnToggleFabricSettings" class="btn-tertiary text-[12px]">
-                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 shrink-0"></i>
                     <span>Connection</span>
                   </button>
                 </div>
               </div>
 
               <div id="fabricSettingsBox" class="p-3 rounded-lg space-y-3" style="background-color: var(--bg-input); border: 1px solid var(--border);">
-                <div class="grid grid-cols-3 gap-2">
-                  <div class="col-span-2 space-y-1">
+                <div class="fabric-conn-grid">
+                  <div class="space-y-1 min-w-0">
                     <label class="field-label block text-[12px]">SQL connection string (server endpoint)</label>
                     <input type="text" id="fabricServerInput" placeholder="xxxxxxxx.datawarehouse.fabric.microsoft.com" class="surface-input mono w-full px-3 py-1.5 text-[12px]" />
                   </div>
-                  <div class="space-y-1">
+                  <div class="space-y-1 min-w-0">
                     <label class="field-label block text-[12px]">Warehouse</label>
                     <input type="text" id="fabricDatabaseInput" value="wh_oneview" class="surface-input mono w-full px-3 py-1.5 text-[12px]" />
                   </div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-2">
-                  <div class="space-y-1">
+                <div class="fabric-auth-grid">
+                  <div class="space-y-1 min-w-0">
                     <label class="field-label block text-[12px]">Authentication</label>
                     <select id="fabricAuthSelect" class="surface-input w-full px-2.5 py-1.5 text-[12px]">
-                      <option value="ActiveDirectoryInteractive">Entra ID Interactive SSO (Recommended)</option>
+                      <option value="ActiveDirectoryInteractive">Entra ID Interactive SSO</option>
                       <option value="ActiveDirectoryIntegrated">Entra ID Integrated (Windows)</option>
                       <option value="ActiveDirectoryServicePrincipal">Service Principal</option>
                       <option value="SqlPassword">SQL Auth (User/Pass)</option>
                     </select>
                   </div>
-                  <div class="space-y-1">
+                  <div class="space-y-1 min-w-0">
                     <label id="fabricUserLabel" class="field-label block text-[12px]">User email (optional)</label>
                     <input type="text" id="fabricUserInput" placeholder="name@company.com" class="surface-input w-full px-3 py-1.5 text-[12px]" />
                   </div>
-                  <div id="fabricSecretGroup" class="hidden space-y-1">
+                  <div id="fabricSecretGroup" class="hidden space-y-1 min-w-0">
                     <label class="field-label block text-[12px]">Secret / Password</label>
                     <input type="password" id="fabricSecretInput" placeholder="Enter secret…" class="surface-input w-full px-3 py-1.5 text-[12px]" />
                   </div>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span class="text-[12px]" style="color: var(--text-muted);">Protected via Windows Credential Manager &amp; DPAPI token cache</span>
-                  <div class="flex items-center gap-2">
+                  <span class="text-[11.5px]" style="color: var(--text-muted);">Protected via Windows Credential Manager &amp; DPAPI</span>
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <button type="button" id="btnLogoutFabric" class="btn-tertiary text-[12px]">Sign Out / Clear</button>
                     <button type="button" id="btnTestFabric" class="btn-secondary px-3 py-1.5 text-[12px]">Test Connection</button>
                     <button type="button" id="btnSaveFabric" class="btn-secondary px-3 py-1.5 text-[12px]" style="border-color: var(--accent); color: var(--accent);">Save Settings</button>
                   </div>
                 </div>
-                <div id="fabricSettingsMsg" class="hidden text-[12px] px-3 py-2 rounded-lg border"></div>
+                <div id="fabricSettingsMsg" class="hidden text-[12px] px-3 py-2 rounded-lg border break-words"></div>
               </div>
 
               <!-- Dropdown Parameters -->
-              <div class="grid grid-cols-4 gap-2">
-                <div class="col-span-2 space-y-1">
-                  <div class="flex items-center justify-between">
+              <div class="fabric-param-grid">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2">
                     <label for="fabricCompanySelect" class="field-label text-[12px]">Company</label>
-                    <button type="button" id="btnRefreshCompanies" class="btn-tertiary text-[12px] py-0 px-1">
-                      <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                    <button type="button" id="btnRefreshCompanies" class="btn-tertiary text-[11.5px] py-0 px-1">
+                      <i data-lucide="refresh-cw" class="w-3 h-3 shrink-0"></i>
                       <span>Sync</span>
                     </button>
                   </div>
-                  <select id="fabricCompanySelect" class="surface-input w-full px-2.5 py-2 text-[13px]">
+                  <select id="fabricCompanySelect" class="surface-input w-full px-2.5 py-2 text-[12.5px]">
                     <option value="1|01">LE01 (Key 1 · Code 01)</option>
                     <option value="2|02">LE02 (Key 2 · Code 02)</option>
                     <option value="3|03">LE03 (Key 3 · Code 03)</option>
@@ -311,9 +322,9 @@
                     <option value="custom">Custom key / code…</option>
                   </select>
                 </div>
-                <div class="space-y-1">
-                  <label for="fabricYearSelect" class="field-label text-[12px]">Fiscal year</label>
-                  <select id="fabricYearSelect" class="surface-input mono w-full px-2.5 py-2 text-[13px]">
+                <div class="space-y-1 min-w-0">
+                  <label for="fabricYearSelect" class="field-label block text-[12px]">Fiscal year</label>
+                  <select id="fabricYearSelect" class="surface-input mono w-full px-2.5 py-2 text-[12.5px]">
                     <option value="2023">2023</option>
                     <option value="2024">2024</option>
                     <option value="2025">2025</option>
@@ -321,46 +332,44 @@
                     <option value="2027">2027</option>
                   </select>
                 </div>
-                <div class="grid grid-cols-2 gap-1.5">
-                  <div class="space-y-1">
-                    <label for="fabricFromPeriodSelect" class="field-label text-[12px]">From</label>
-                    <select id="fabricFromPeriodSelect" class="surface-input mono w-full px-2 py-2 text-[13px]">
-                      <option value="1" selected>P01</option><option value="2">P02</option><option value="3">P03</option><option value="4">P04</option>
-                      <option value="5">P05</option><option value="6">P06</option><option value="7">P07</option><option value="8">P08</option>
-                      <option value="9">P09</option><option value="10">P10</option><option value="11">P11</option><option value="12">P12</option>
-                    </select>
-                  </div>
-                  <div class="space-y-1">
-                    <label for="fabricToPeriodSelect" class="field-label text-[12px]">To</label>
-                    <select id="fabricToPeriodSelect" class="surface-input mono w-full px-2 py-2 text-[13px]">
-                      <option value="1" selected>P01</option><option value="2">P02</option><option value="3">P03</option><option value="4">P04</option>
-                      <option value="5">P05</option><option value="6">P06</option><option value="7">P07</option><option value="8">P08</option>
-                      <option value="9">P09</option><option value="10">P10</option><option value="11">P11</option><option value="12">P12</option>
-                    </select>
-                  </div>
+                <div class="space-y-1 min-w-0">
+                  <label for="fabricFromPeriodSelect" class="field-label block text-[12px]">From</label>
+                  <select id="fabricFromPeriodSelect" class="surface-input mono w-full px-2 py-2 text-[12.5px]">
+                    <option value="1" selected>P01</option><option value="2">P02</option><option value="3">P03</option><option value="4">P04</option>
+                    <option value="5">P05</option><option value="6">P06</option><option value="7">P07</option><option value="8">P08</option>
+                    <option value="9">P09</option><option value="10">P10</option><option value="11">P11</option><option value="12">P12</option>
+                  </select>
+                </div>
+                <div class="space-y-1 min-w-0">
+                  <label for="fabricToPeriodSelect" class="field-label block text-[12px]">To</label>
+                  <select id="fabricToPeriodSelect" class="surface-input mono w-full px-2 py-2 text-[12.5px]">
+                    <option value="1" selected>P01</option><option value="2">P02</option><option value="3">P03</option><option value="4">P04</option>
+                    <option value="5">P05</option><option value="6">P06</option><option value="7">P07</option><option value="8">P08</option>
+                    <option value="9">P09</option><option value="10">P10</option><option value="11">P11</option><option value="12">P12</option>
+                  </select>
                 </div>
               </div>
 
               <div id="fabricCustomCompanyRow" class="hidden grid grid-cols-2 gap-2">
-                <div class="space-y-1">
+                <div class="space-y-1 min-w-0">
                   <label class="field-label text-[12px]">CompanyKey (INT)</label>
-                  <input type="number" id="fabricCustomKeyInput" value="1" min="1" class="surface-input mono w-full px-3 py-1.5 text-[13px]" />
+                  <input type="number" id="fabricCustomKeyInput" value="1" min="1" class="surface-input mono w-full px-3 py-1.5 text-[12.5px]" />
                 </div>
-                <div class="space-y-1">
+                <div class="space-y-1 min-w-0">
                   <label class="field-label text-[12px]">CompanyCode (2 chars)</label>
-                  <input type="text" id="fabricCustomCodeInput" value="01" maxlength="2" class="surface-input mono w-full px-3 py-1.5 text-[13px]" />
+                  <input type="text" id="fabricCustomCodeInput" value="01" maxlength="2" class="surface-input mono w-full px-3 py-1.5 text-[12.5px]" />
                 </div>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span id="fabricParamPreview" class="mono text-[12px]" style="color: var(--text-muted);">@CompanyKey=1 · @CompanyCode='01' · 202601–202601</span>
-                <div class="flex items-center gap-2">
+                <span id="fabricParamPreview" class="mono text-[11.5px] truncate" style="color: var(--text-muted);">@CompanyKey=1 · @CompanyCode='01' · 202601–202601</span>
+                <div class="flex items-center gap-2 shrink-0">
                   <button type="button" id="btnFetchFabric" class="btn-secondary px-3.5 py-1.5 inline-flex items-center gap-2">
-                    <i data-lucide="download-cloud" class="w-4 h-4" style="color: var(--accent);"></i>
+                    <i data-lucide="download-cloud" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
                     <span id="btnFetchFabricText">Fetch from Fabric</span>
                   </button>
                   <button type="button" id="btnAddFabricQuery" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <i data-lucide="plus" class="w-3.5 h-3.5 shrink-0"></i>
                     <span>Add</span>
                   </button>
                 </div>
@@ -370,42 +379,42 @@
         </section>
 
         <!-- STEP 2 -->
-        <section id="step2Card" class="surface-card space-y-4">
+        <section id="step2Card" class="surface-card space-y-3.5">
           <div id="step2Trigger" class="flex items-center justify-between gap-3 cursor-pointer select-none" tabindex="0" role="button" aria-expanded="true">
             <div class="flex items-center gap-3 min-w-0">
               <span id="step2Badge" class="step-badge">2</span>
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="section-title">Save destination &amp; output filename</h2>
-                  <span id="step2SummaryInline" class="hidden text-[13px] truncate" style="color: var(--text-secondary);"></span>
+                  <span id="step2SummaryInline" class="hidden text-[12.5px] truncate" style="color: var(--text-secondary);"></span>
                 </div>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <span id="step2EditHint" class="hidden text-[12px] font-medium" style="color: var(--accent);">Edit</span>
-              <i id="step2Chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform" style="color: var(--text-muted);"></i>
+              <span id="step2EditHint" class="hidden text-[12px] font-medium whitespace-nowrap" style="color: var(--accent);">Edit</span>
+              <i id="step2Chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform shrink-0" style="color: var(--text-muted);"></i>
             </div>
           </div>
 
-          <div id="step2Body" class="space-y-4 pt-2 border-t" style="border-color: var(--border);">
+          <div id="step2Body" class="space-y-3.5 pt-2.5 border-t" style="border-color: var(--border);">
             <div class="space-y-1.5">
               <label for="saveLocationInput" class="field-label block">Destination folder</label>
-              <div class="flex items-center gap-2">
-                <input type="text" id="saveLocationInput" readonly placeholder="Choose folder on local drive to save output…" class="surface-input mono flex-1 px-3 py-2 text-[13px]" />
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="saveLocationInput" readonly placeholder="Choose folder on local drive to save output…" class="surface-input mono flex-1 px-3 py-2 text-[12.5px]" />
                 <button type="button" id="btnBrowseFolder" class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0">
-                  <i data-lucide="folder" class="w-4 h-4" style="color: var(--text-secondary);"></i>
+                  <i data-lucide="folder" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
                   <span>Browse Save Location…</span>
                 </button>
               </div>
             </div>
 
             <div class="space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
                 <label for="outputFileNameInput" id="outputFileNameLabel" class="field-label">Output filename</label>
                 <span id="outputNameModeBadge" class="badge-pill mono" style="background-color: var(--bg-input); border: 1px solid var(--border); color: var(--text-secondary);">.xlsx auto-appended</span>
               </div>
               <div class="relative flex items-center">
-                <input type="text" id="outputFileNameInput" placeholder="Workday_Journal_2026_P01" class="surface-input mono w-full pl-3 pr-14 py-2 text-[13px]" />
+                <input type="text" id="outputFileNameInput" placeholder="Workday_Journal_2026_P01" class="surface-input mono w-full pl-3 pr-14 py-2 text-[12.5px]" />
                 <span class="mono absolute right-3 text-[12px] select-none pointer-events-none" style="color: var(--text-muted);">.xlsx</span>
               </div>
             </div>
@@ -413,60 +422,60 @@
         </section>
 
         <!-- STEP 3 -->
-        <section id="step3Card" class="surface-card space-y-4">
+        <section id="step3Card" class="surface-card space-y-3.5">
           <div id="step3Trigger" class="flex items-center justify-between gap-3 cursor-pointer select-none" tabindex="0" role="button" aria-expanded="true">
             <div class="flex items-center gap-3 min-w-0">
               <span id="step3Badge" class="step-badge is-done"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="section-title">Target Workday EIB template</h2>
-                  <span id="step3SummaryInline" class="hidden text-[13px] truncate" style="color: var(--text-secondary);"></span>
+                  <span id="step3SummaryInline" class="hidden text-[12.5px] truncate" style="color: var(--text-secondary);"></span>
                 </div>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="selectedTemplateBadge" class="badge-pill" style="background-color: var(--accent-subtle); color: var(--success);">v45.1 selected</span>
-              <span id="step3EditHint" class="hidden text-[12px] font-medium" style="color: var(--accent);">Edit</span>
-              <i id="step3Chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform" style="color: var(--text-muted);"></i>
+              <span id="step3EditHint" class="hidden text-[12px] font-medium whitespace-nowrap" style="color: var(--accent);">Edit</span>
+              <i id="step3Chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform shrink-0" style="color: var(--text-muted);"></i>
             </div>
           </div>
 
-          <div id="step3Body" class="pt-2 border-t" style="border-color: var(--border);">
-            <div class="grid grid-cols-4 gap-3">
+          <div id="step3Body" class="pt-2.5 border-t" style="border-color: var(--border);">
+            <div class="template-grid">
               <div id="tplCard-v45" tabindex="0" role="radio" aria-checked="true" class="template-card is-selected space-y-1.5">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-1">
                   <span id="tplVer-v45" class="mono text-[12px] font-semibold" style="color: var(--accent);">v45.1</span>
-                  <span id="tplCorner-v45" class="flex items-center" style="color: var(--accent);"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
+                  <span id="tplCorner-v45" class="flex items-center shrink-0" style="color: var(--accent);"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
                 </div>
                 <div class="font-semibold text-[13px] truncate" style="color: var(--text-primary);">Import Journal</div>
-                <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">Two-sheet · 54-col lines</p>
+                <p class="text-[11.5px] leading-snug" style="color: var(--text-secondary);">Two-sheet · 54-col lines</p>
               </div>
 
               <div id="tplCard-v46" tabindex="0" role="radio" aria-checked="false" class="template-card space-y-1.5">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-1">
                   <span id="tplVer-v46" class="mono text-[12px] font-semibold" style="color: var(--text-secondary);">v46.0</span>
-                  <span id="tplCorner-v46" class="text-[12px]" style="color: var(--text-muted);">1-sheet</span>
+                  <span id="tplCorner-v46" class="text-[11.5px] whitespace-nowrap" style="color: var(--text-muted);">1-sheet</span>
                 </div>
                 <div class="font-semibold text-[13px] truncate" style="color: var(--text-primary);">Submit Journal</div>
-                <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">Standard single-sheet</p>
+                <p class="text-[11.5px] leading-snug" style="color: var(--text-secondary);">Standard single-sheet</p>
               </div>
 
               <div id="tplCard-v47" tabindex="0" role="radio" aria-checked="false" class="template-card space-y-1.5">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-1">
                   <span id="tplVer-v47" class="mono text-[12px] font-semibold" style="color: var(--text-secondary);">v47.0</span>
-                  <span id="tplCorner-v47" class="text-[12px]" style="color: var(--text-muted);">1-sheet</span>
+                  <span id="tplCorner-v47" class="text-[11.5px] whitespace-nowrap" style="color: var(--text-muted);">1-sheet</span>
                 </div>
                 <div class="font-semibold text-[13px] truncate" style="color: var(--text-primary);">Submit Journal</div>
-                <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">96 metadata columns</p>
+                <p class="text-[11.5px] leading-snug" style="color: var(--text-secondary);">96 metadata columns</p>
               </div>
 
               <div id="tplCard-v48" tabindex="0" role="radio" aria-checked="false" class="template-card space-y-1.5">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-1">
                   <span id="tplVer-v48" class="mono text-[12px] font-semibold" style="color: var(--text-secondary);">v48.0</span>
-                  <span id="tplCorner-v48" class="text-[12px]" style="color: var(--text-muted);">Worktags</span>
+                  <span id="tplCorner-v48" class="text-[11.5px] whitespace-nowrap" style="color: var(--text-muted);">Worktags</span>
                 </div>
                 <div class="font-semibold text-[13px] truncate" style="color: var(--text-primary);">Submit Journal</div>
-                <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">1:1 dedicated worktags</p>
+                <p class="text-[11.5px] leading-snug" style="color: var(--text-secondary);">1:1 dedicated worktags</p>
               </div>
             </div>
           </div>
@@ -474,103 +483,103 @@
       </div>
 
       <!-- STICKY FOOTER -->
-      <div class="shrink-0 pt-3 border-t space-y-2" style="background-color: var(--bg-app); border-color: var(--border);">
-        <button type="button" id="btnProcess" disabled class="btn-primary ingest-btn-shell is-disabled w-full px-5 py-3 flex items-center justify-center gap-2">
+      <div class="shrink-0 pt-3 border-t space-y-1.5" style="background-color: var(--bg-app); border-color: var(--border);">
+        <button type="button" id="btnProcess" disabled class="btn-primary ingest-btn-shell is-disabled w-full px-5 py-2.5 flex items-center justify-center gap-2">
           <span id="ingestProgressFill" class="ingest-progress-fill"></span>
           <span class="relative z-10 inline-flex items-center gap-2">
-            <i id="btnProcessIcon" data-lucide="play" class="w-4 h-4"></i>
+            <i id="btnProcessIcon" data-lucide="play" class="w-4 h-4 shrink-0"></i>
             <span id="btnProcessText">Select a source file to continue</span>
           </span>
         </button>
-        <p id="ingestHint" class="text-center text-[12px]" style="color: var(--text-muted);">
+        <p id="ingestHint" class="text-center text-[11.5px]" style="color: var(--text-muted);">
           Choose a local <span class="mono">.xlsx</span> / <span class="mono">.csv</span> file or fetch from Microsoft Fabric in Step 1.
         </p>
       </div>
     </div>
 
     <!-- RIGHT COLUMN -->
-    <div class="col-span-5 flex flex-col min-h-0 gap-4">
-      <div id="statusBanner" class="shrink-0 px-4 py-3 rounded-xl flex items-center justify-between gap-3" style="background-color: var(--bg-card); border: 1px solid var(--border);">
+    <div class="workbench-right">
+      <div id="statusBanner" class="shrink-0 px-4 py-2.5 rounded-xl flex items-center justify-between gap-2.5" style="background-color: var(--bg-card); border: 1px solid var(--border);">
         <div class="flex items-center gap-2.5 min-w-0">
           <span id="statusDot" class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: var(--text-muted);"></span>
-          <span id="statusHeadline" class="text-[13px] font-semibold truncate" style="color: var(--text-primary);">Ready</span>
-          <span id="statusSubtext" class="text-[12px] truncate" style="color: var(--text-muted);">Waiting for source files</span>
+          <span id="statusHeadline" class="text-[13px] font-semibold whitespace-nowrap shrink-0" style="color: var(--text-primary);">Ready</span>
+          <span id="statusSubtext" class="text-[12px] truncate min-w-0" style="color: var(--text-muted);">Waiting for source files</span>
         </div>
 
         <div id="statusResultActions" class="hidden flex items-center gap-1 shrink-0">
           <button type="button" id="btnOpenExcel" class="btn-tertiary text-[12px]">
-            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5" style="color: var(--success);"></i>
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 shrink-0" style="color: var(--success);"></i>
             <span>Open in Excel</span>
           </button>
           <button type="button" id="btnOpenExplorer" class="btn-tertiary text-[12px]">
-            <i data-lucide="folder-open" class="w-3.5 h-3.5" style="color: var(--text-secondary);"></i>
+            <i data-lucide="folder-open" class="w-3.5 h-3.5 shrink-0" style="color: var(--text-secondary);"></i>
             <span>Explorer</span>
           </button>
         </div>
       </div>
 
-      <div class="flex-1 min-h-0 flex flex-col rounded-xl overflow-hidden" style="background-color: var(--bg-card); border: 1px solid var(--border);">
-        <div class="shrink-0 px-5 pt-3 flex items-center justify-between border-b" style="border-color: var(--border);">
-          <div class="flex items-center gap-4" role="tablist">
-            <button type="button" role="tab" aria-selected="true" id="rightTabQueue" class="pb-3 text-[13px] font-semibold border-b-2 transition flex items-center gap-2" style="border-color: var(--accent); color: var(--text-primary);">
+      <div class="right-panel-card flex-1 min-h-0 flex flex-col rounded-xl overflow-hidden" style="background-color: var(--bg-card); border: 1px solid var(--border);">
+        <div class="shrink-0 px-4 pt-3 flex items-center justify-between gap-2 border-b" style="border-color: var(--border);">
+          <div class="flex items-center gap-4 min-w-0" role="tablist">
+            <button type="button" role="tab" aria-selected="true" id="rightTabQueue" class="pb-2.5 text-[13px] font-semibold border-b-2 transition flex items-center gap-2 whitespace-nowrap" style="border-color: var(--accent); color: var(--text-primary);">
               <span>Queue &amp; Validation</span>
               <span id="rightTabQueueCount" class="badge-pill mono" style="background-color: var(--accent-subtle); color: var(--success);">0</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" id="rightTabConsole" class="pb-3 text-[13px] font-medium border-b-2 border-transparent transition flex items-center gap-2" style="color: var(--text-secondary);">
+            <button type="button" role="tab" aria-selected="false" id="rightTabConsole" class="pb-2.5 text-[13px] font-medium border-b-2 border-transparent transition flex items-center gap-2 whitespace-nowrap" style="color: var(--text-secondary);">
               <span>Console</span>
               <span id="rightTabConsoleBadge" class="hidden badge-pill mono" style="background-color: rgba(248,113,113,0.15); color: var(--error);">0</span>
             </button>
           </div>
-          <button type="button" id="btnRightActionClear" class="btn-tertiary text-[12px] mb-2">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          <button type="button" id="btnRightActionClear" class="btn-tertiary text-[12px] mb-2 shrink-0">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5 shrink-0"></i>
             <span id="btnRightActionClearText">Clear queue</span>
           </button>
         </div>
 
-        <div id="rightPaneQueue" class="flex-1 min-h-0 flex flex-col p-5 gap-4 overflow-hidden">
-          <div class="flex-1 min-h-0 flex flex-col gap-2">
-            <div class="flex items-center justify-between">
+        <div id="rightPaneQueue" class="flex-1 min-h-0 flex flex-col p-4 gap-3.5 overflow-hidden">
+          <div class="flex-1 min-h-[120px] flex flex-col gap-2 overflow-hidden">
+            <div class="flex items-center justify-between gap-2 shrink-0">
               <span class="field-label">Queued files</span>
-              <span id="queueMetaSummary" class="mono text-[12px]" style="color: var(--text-muted);">No files queued</span>
+              <span id="queueMetaSummary" class="mono text-[11.5px] truncate" style="color: var(--text-muted);">No files queued</span>
             </div>
-            <div id="rightQueueList" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+            <div id="rightQueueList" class="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1"></div>
           </div>
 
           <div class="shrink-0 pt-3 border-t space-y-2" style="border-color: var(--border);">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span class="field-label">Live validation checks</span>
               <span id="validationOverallChip" class="badge-pill" style="background-color: var(--bg-input); border: 1px solid var(--border); color: var(--text-muted);">Standby</span>
             </div>
 
-            <div class="space-y-2">
-              <div class="px-3 py-2.5 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
+            <div class="space-y-1.5">
+              <div class="px-3 py-2 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span id="valBalanceIcon" class="flex items-center shrink-0" style="color: var(--text-muted);"><i data-lucide="circle-dashed" class="w-4 h-4"></i></span>
                   <div class="min-w-0">
-                    <div class="text-[13px] font-medium" style="color: var(--text-primary);">Debit / Credit balance</div>
-                    <div id="valBalanceDetail" class="mono text-[12px] truncate" style="color: var(--text-muted);">Pending ingestion</div>
+                    <div class="text-[12.5px] font-medium" style="color: var(--text-primary);">Debit / Credit balance</div>
+                    <div id="valBalanceDetail" class="mono text-[11.5px] truncate" style="color: var(--text-muted);">Pending ingestion</div>
                   </div>
                 </div>
                 <span id="valBalanceChip" class="badge-pill shrink-0" style="background-color: var(--disabled-bg); color: var(--text-muted);">Pending</span>
               </div>
 
-              <div class="px-3 py-2.5 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
+              <div class="px-3 py-2 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span id="valMemoIcon" class="flex items-center shrink-0" style="color: var(--text-muted);"><i data-lucide="circle-dashed" class="w-4 h-4"></i></span>
                   <div class="min-w-0">
-                    <div class="text-[13px] font-medium" style="color: var(--text-primary);">LineMemo null handling</div>
-                    <div id="valMemoDetail" class="text-[12px] truncate" style="color: var(--text-muted);">Strict blank rule (0 literal NULLs)</div>
+                    <div class="text-[12.5px] font-medium" style="color: var(--text-primary);">LineMemo null handling</div>
+                    <div id="valMemoDetail" class="text-[11.5px] truncate" style="color: var(--text-muted);">Strict blank rule (0 literal NULLs)</div>
                   </div>
                 </div>
                 <span id="valMemoChip" class="badge-pill shrink-0" style="background-color: var(--disabled-bg); color: var(--text-muted);">Pending</span>
               </div>
 
-              <div class="px-3 py-2.5 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
+              <div class="px-3 py-2 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span id="valWorktagIcon" class="flex items-center shrink-0" style="color: var(--text-muted);"><i data-lucide="circle-dashed" class="w-4 h-4"></i></span>
                   <div class="min-w-0">
-                    <div class="text-[13px] font-medium" style="color: var(--text-primary);">Worktags &amp; 5-digit accounts</div>
-                    <div id="valWorktagDetail" class="text-[12px] truncate" style="color: var(--text-muted);">Spend Categories.xlsx (159 rules) · 3-digit CC</div>
+                    <div class="text-[12.5px] font-medium" style="color: var(--text-primary);">Worktags &amp; 5-digit accounts</div>
+                    <div id="valWorktagDetail" class="text-[11.5px] truncate" style="color: var(--text-muted);">Spend Categories.xlsx (159 rules) · 3-digit CC</div>
                   </div>
                 </div>
                 <span id="valWorktagChip" class="badge-pill shrink-0" style="background-color: var(--disabled-bg); color: var(--text-muted);">Ready</span>
@@ -580,7 +589,7 @@
         </div>
 
         <div id="rightPaneConsole" class="hidden flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
-          <div id="terminalLog" class="console-body flex-1 overflow-y-auto rounded-lg p-3 space-y-1.5 border" style="border-color: var(--border);">
+          <div id="terminalLog" class="console-body flex-1 min-h-0 overflow-y-auto rounded-lg p-3 space-y-1.5 border" style="border-color: var(--border);">
             <div style="color: var(--text-muted);">[System] Workday EIB Ingest Studio Hardened Desktop Engine initialized.</div>
             <div style="color: var(--success);">[Ready] Select a source file or query Microsoft Fabric to begin.</div>
           </div>
@@ -589,111 +598,116 @@
     </div>
   </main>
 
-  <!-- ENGINE & CLAUDE AI CONFIGURATION MODAL -->
-  <div id="engineConfigModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl" style="background-color: var(--bg-card); border: 1px solid var(--border);">
-      <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--border);">
-        <div class="flex items-center gap-3">
-          <span class="w-8 h-8 rounded-lg flex items-center justify-center" style="background-color: var(--accent-subtle); color: var(--accent);">
+  <!-- ENGINE & CLAUDE AI CONFIGURATION MODAL (Pinned Header + Scrollable Body + Pinned Footer) -->
+  <div id="engineConfigModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="engineModalTitle">
+    <div class="modal-dialog">
+      <!-- Pinned Header -->
+      <div class="modal-header">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background-color: var(--accent-subtle); color: var(--accent);">
             <i data-lucide="sliders" class="w-4 h-4"></i>
           </span>
-          <div>
-            <h3 class="section-title">Ingestion engine settings</h3>
-            <p class="text-[12px]" style="color: var(--text-secondary);">Choose how Workday accounting columns are mapped</p>
+          <div class="min-w-0">
+            <h3 id="engineModalTitle" class="section-title truncate">Ingestion engine settings</h3>
+            <p class="text-[12px] truncate" style="color: var(--text-secondary);">Choose how Workday accounting columns are mapped</p>
           </div>
         </div>
-        <button type="button" id="btnCloseEngineModal" class="btn-tertiary p-1.5" aria-label="Close settings">
+        <button type="button" id="btnCloseEngineModal" class="btn-tertiary p-1.5 shrink-0" aria-label="Close settings">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <div id="claudePolicyDisabledNotice" class="hidden p-2.5 rounded-lg text-[12px] border" style="background-color: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: var(--warning);">
-        External AI mapping has been disabled by organization policy. Only Local Rule Engine is permitted.
+      <!-- Scrollable Middle Body -->
+      <div class="modal-body">
+        <div id="claudePolicyDisabledNotice" class="hidden p-2.5 rounded-lg text-[12px] border" style="background-color: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: var(--warning);">
+          External AI mapping has been disabled by organization policy. Only Local Rule Engine is permitted.
+        </div>
+
+        <div class="space-y-2">
+          <label class="field-label block">Active mapping engine</label>
+          <div class="engine-mode-grid">
+            <div id="engineCardLocal" tabindex="0" class="template-card is-selected flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <i data-lucide="cpu" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+                <input type="radio" name="engineModeRadio" id="radioEngineLocal" value="local" checked class="accent-emerald-500">
+              </div>
+              <div>
+                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine (Default)</div>
+                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Deterministic, 100% offline matching. No external data transmission.</p>
+              </div>
+            </div>
+
+            <div id="engineCardClaude" tabindex="0" class="template-card flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <i data-lucide="bot" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
+                <input type="radio" name="engineModeRadio" id="radioEngineClaude" value="claude" class="accent-emerald-500">
+              </div>
+              <div>
+                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (Opt-In)</div>
+                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Schema-only metadata mapping via Anthropic API for novel ERP schemas.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="claudeOptionsSection" class="space-y-3 pt-3 border-t" style="border-color: var(--border);">
+          <div class="space-y-1.5">
+            <label for="claudeApiKeyInput" class="field-label block">Anthropic API key</label>
+            <div class="relative flex items-center">
+              <input type="password" id="claudeApiKeyInput" placeholder="sk-ant-api03-…" class="surface-input mono w-full pl-3 pr-10 py-2 text-[12.5px]" />
+              <button type="button" id="btnToggleApiKeyVis" class="btn-tertiary absolute right-1 p-1.5" aria-label="Toggle key visibility">
+                <i data-lucide="eye" id="eyeIcon" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-3 text-[12px]" style="color: var(--text-muted);">
+              <span class="min-w-0 truncate">Status: <span id="modalKeyStatus" class="mono">Not configured</span></span>
+              <button type="button" id="btnClearClaudeKey" class="btn-tertiary text-[12px] py-0.5 px-2 shrink-0" style="color: var(--error);">Remove key</button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="modalClaudeModelSelect" class="field-label block">Claude reasoning model</label>
+            <select id="modalClaudeModelSelect" class="surface-input w-full px-3 py-2 text-[12.5px]">
+              <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (Recommended)</option>
+              <option value="claude-haiku-5-5">Claude Haiku 5.5 (Fast)</option>
+              <option value="claude-opus-5-5">Claude Opus 5.5 (Deep Reasoning)</option>
+              <option value="claude-fable-5-2">Claude Fable 5.2</option>
+            </select>
+          </div>
+
+          <!-- External AI Data Privacy Notice -->
+          <div class="p-3 rounded-lg space-y-2 border" style="background-color: var(--bg-input); border-color: var(--border);">
+            <div class="text-[12px] font-semibold" style="color: var(--text-primary);">External AI Data Privacy Notice</div>
+            <p class="text-[11.5px] leading-relaxed" style="color: var(--text-secondary);">
+              When enabled, this app sends <span class="font-semibold" style="color: var(--text-primary);">schema-only metadata</span> (column names, inferred types, null counts, and synthetic placeholders) to <span class="mono break-all">https://api.anthropic.com/v1/messages</span>. Raw accounting rows, amounts, memos, and identifiers are never transmitted. Critical financial fields remain deterministically validated locally.
+            </p>
+            <label class="flex items-start gap-2 cursor-pointer text-[12px] leading-snug" style="color: var(--text-primary);">
+              <input type="checkbox" id="claudeConsentCheckbox" class="mt-0.5 shrink-0 accent-emerald-500" />
+              <span>I acknowledge external schema metadata transmission to Anthropic when Claude AI Agent is active.</span>
+            </label>
+          </div>
+
+          <div class="p-3 rounded-lg space-y-1 border" style="background-color: var(--bg-input); border-color: var(--border);">
+            <div class="text-[12px] font-medium flex items-center gap-1.5" style="color: var(--text-primary);">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0" style="color: var(--accent);"></i>
+              <span>Latest AI reasoning summary</span>
+            </div>
+            <div id="claudeReasoningText" class="text-[11.5px] leading-snug max-h-20 overflow-y-auto" style="color: var(--text-secondary);">
+              Schema-only mode active. Critical fields (Debit, Credit, Company, Currency, Ledger Account) are enforced locally.
+            </div>
+          </div>
+
+          <div id="modalTestResult" class="hidden p-2.5 rounded-lg text-[12px] break-words"></div>
+        </div>
       </div>
 
-      <div class="space-y-2">
-        <label class="field-label block">Active mapping engine</label>
-        <div class="grid grid-cols-2 gap-3">
-          <div id="engineCardLocal" tabindex="0" class="template-card is-selected flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
-              <i data-lucide="cpu" class="w-4 h-4" style="color: var(--accent);"></i>
-              <input type="radio" name="engineModeRadio" id="radioEngineLocal" value="local" checked class="accent-emerald-500">
-            </div>
-            <div>
-              <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine (Default)</div>
-              <p class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Deterministic, 100% offline matching. No external data transmission.</p>
-            </div>
-          </div>
-
-          <div id="engineCardClaude" tabindex="0" class="template-card flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
-              <i data-lucide="bot" class="w-4 h-4" style="color: var(--text-secondary);"></i>
-              <input type="radio" name="engineModeRadio" id="radioEngineClaude" value="claude" class="accent-emerald-500">
-            </div>
-            <div>
-              <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (Opt-In)</div>
-              <p class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Schema-only metadata mapping via Anthropic API for novel ERP schemas.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="claudeOptionsSection" class="space-y-3 pt-3 border-t" style="border-color: var(--border);">
-        <div class="space-y-1">
-          <label for="claudeApiKeyInput" class="field-label block">Anthropic API key</label>
-          <div class="relative flex items-center">
-            <input type="password" id="claudeApiKeyInput" placeholder="sk-ant-api03-…" class="surface-input mono w-full pl-3 pr-10 py-2 text-[13px]" />
-            <button type="button" id="btnToggleApiKeyVis" class="btn-tertiary absolute right-1 p-1.5" aria-label="Toggle key visibility">
-              <i data-lucide="eye" id="eyeIcon" class="w-4 h-4"></i>
-            </button>
-          </div>
-          <div class="flex items-center justify-between text-[12px]" style="color: var(--text-muted);">
-            <span>Status: <span id="modalKeyStatus" class="mono">Not configured</span></span>
-            <button type="button" id="btnClearClaudeKey" class="btn-tertiary text-[12px] py-0 px-1">Remove key</button>
-          </div>
-        </div>
-
-        <div class="space-y-1">
-          <label for="modalClaudeModelSelect" class="field-label block">Claude reasoning model</label>
-          <select id="modalClaudeModelSelect" class="surface-input w-full px-3 py-2 text-[13px]">
-            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (Recommended)</option>
-            <option value="claude-haiku-5-5">Claude Haiku 5.5 (Fast)</option>
-            <option value="claude-opus-5-5">Claude Opus 5.5 (Deep Reasoning)</option>
-            <option value="claude-fable-5-2">Claude Fable 5.2</option>
-          </select>
-        </div>
-
-        <!-- F-07: Explicit Privacy & Data Transmission Notice -->
-        <div class="p-3 rounded-lg space-y-2 border" style="background-color: var(--bg-input); border-color: var(--border);">
-          <div class="text-[12px] font-semibold" style="color: var(--text-primary);">External AI Data Privacy Notice</div>
-          <p class="text-[12px]" style="color: var(--text-secondary);">
-            When enabled, this app sends <span class="font-semibold">schema-only metadata</span> (column names, inferred types, null counts, and synthetic placeholders) to <span class="mono">https://api.anthropic.com/v1/messages</span>. Raw accounting rows, amounts, memos, and identifiers are never transmitted. Critical financial fields remain deterministically validated locally.
-          </p>
-          <label class="flex items-start gap-2 cursor-pointer text-[12px]" style="color: var(--text-primary);">
-            <input type="checkbox" id="claudeConsentCheckbox" class="mt-0.5 accent-emerald-500" />
-            <span>I acknowledge external schema metadata transmission to Anthropic when Claude AI Agent is active.</span>
-          </label>
-        </div>
-
-        <div class="p-3 rounded-lg space-y-1" style="background-color: var(--bg-input); border: 1px solid var(--border);">
-          <div class="text-[12px] font-medium flex items-center gap-1.5" style="color: var(--text-primary);">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
-            <span>Latest AI reasoning summary</span>
-          </div>
-          <div id="claudeReasoningText" class="text-[12px] max-h-20 overflow-y-auto" style="color: var(--text-secondary);">
-            Schema-only mode active. Critical fields (Debit, Credit, Company, Currency, Ledger Account) are enforced locally.
-          </div>
-        </div>
-
-        <div id="modalTestResult" class="hidden p-2.5 rounded-lg text-[12px]"></div>
-      </div>
-
-      <div class="flex items-center justify-between pt-3 border-t" style="border-color: var(--border);">
-        <button type="button" id="btnModalPing" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5 text-[13px]">
-          <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+      <!-- Pinned Footer (Always Visible) -->
+      <div class="modal-footer">
+        <button type="button" id="btnModalPing" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5 text-[12.5px]">
+          <i data-lucide="zap" class="w-3.5 h-3.5 shrink-0"></i>
           <span>Test Ping</span>
         </button>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 shrink-0">
           <button type="button" id="btnCancelEngineModal" class="btn-tertiary px-3 py-1.5">Cancel</button>
           <button type="button" id="btnSaveEngineModal" class="btn-secondary px-4 py-1.5 font-semibold" style="border-color: var(--accent); color: var(--accent);">Save &amp; Apply</button>
         </div>

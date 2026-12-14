@@ -1658,9 +1658,18 @@
       }
     });
 
-    // Engine Settings modal
+    // Engine Settings modal (including backdrop click and Escape key close)
     document.getElementById("btnCloseEngineModal")?.addEventListener("click", closeEngineConfigModal);
     document.getElementById("btnCancelEngineModal")?.addEventListener("click", closeEngineConfigModal);
+    document.getElementById("engineConfigModal")?.addEventListener("click", (event) => {
+      if (event.target && event.target.id === "engineConfigModal") closeEngineConfigModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        const modal = document.getElementById("engineConfigModal");
+        if (modal && !modal.classList.contains("hidden")) closeEngineConfigModal();
+      }
+    });
     bindClickAndKey("engineCardLocal", () => selectEngineMode("local"));
     bindClickAndKey("engineCardClaude", () => selectEngineMode("claude"));
     document.getElementById("btnToggleApiKeyVis")?.addEventListener("click", toggleApiKeyVisibility);
