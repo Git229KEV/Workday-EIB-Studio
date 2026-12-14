@@ -149,8 +149,28 @@
 </head>
 <body class="h-screen overflow-hidden flex flex-col antialiased selection:bg-emerald-500">
 
+  <!-- ANIMATED INTRO SPLASH OVERLAY -->
+  <div id="introSplash" class="intro-splash" role="status" aria-live="polite" aria-label="Loading Workday EIB Ingest Studio">
+    <div class="intro-stage">
+      <div class="intro-emblem">
+        <div class="intro-halo"></div>
+        <div class="intro-ring-outer"></div>
+        <div class="intro-ring-inner"></div>
+        <img src="vendor/app_logo.png" alt="Workday EIB Studio Logo" class="intro-logo-img" />
+      </div>
+      <div class="intro-title-block">
+        <div class="intro-title">Workday Accounting Journal EIB Studio</div>
+        <div class="intro-subtitle">Enterprise Desktop · Two-Sheet Workday v45.1</div>
+      </div>
+      <div class="intro-status-pill">
+        <span class="intro-mini-spinner" aria-hidden="true"></span>
+        <span id="introStatusText" class="mono">Initializing secure desktop bridge…</span>
+      </div>
+    </div>
+  </div>
+
   <!-- HEADER -->
-  <header class="titlebar shrink-0 px-5 py-2.5 flex items-center justify-between gap-3 border-b" style="background-color: var(--bg-card); border-color: var(--border);">
+  <header id="appHeader" class="titlebar shrink-0 px-5 py-2.5 flex items-center justify-between gap-3 border-b app-shell-hidden" style="background-color: var(--bg-card); border-color: var(--border);">
     <div class="flex items-center gap-3 min-w-0">
       <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background-color: var(--accent-subtle); border: 1px solid rgba(16,185,129,0.35);">
         <i data-lucide="layers" class="w-4 h-4" style="color: var(--accent);"></i>
@@ -179,7 +199,7 @@
   </header>
 
   <!-- MAIN RESPONSIVE TWO-COLUMN DESKTOP WORKBENCH -->
-  <main class="workbench-main">
+  <main id="appMain" class="workbench-main app-shell-hidden">
 
     <!-- LEFT COLUMN: 3-Step Workflow + Sticky Footer -->
     <div class="workbench-left rounded-xl overflow-hidden">

@@ -1710,14 +1710,59 @@
       e.target.value = "";
     });
 
+    // Animated intro splash controller
+    const splashEl = document.getElementById("introSplash");
+    const splashStatusEl = document.getElementById("introStatusText");
+    const appHeader = document.getElementById("appHeader");
+    const appMain = document.getElementById("appMain");
+    const introStartMs = Date.now();
+    const MIN_INTRO_MS = 1650;
+    let splashDismissed = false;
+
+    function setIntroStatus(msg) {
+      if (splashStatusEl) splashStatusEl.innerText = msg;
+    }
+
+    function revealMainUi() {
+      if (splashDismissed) return;
+      splashDismissed = true;
+      setIntroStatus("Ready");
+      if (appHeader) {
+        appHeader.classList.remove("app-shell-hidden");
+        appHeader.classList.add("app-shell-ready");
+      }
+      if (appMain) {
+        appMain.classList.remove("app-shell-hidden");
+        appMain.classList.add("app-shell-ready");
+      }
+      if (splashEl) {
+        splashEl.classList.add("is-exiting");
+        setTimeout(() => {
+          splashEl.classList.add("hidden");
+        }, 480);
+      }
+    }
+
+    // Safety fallback so main UI is always revealed even if bridge hydration is slow
+    const fallbackRevealTimer = setTimeout(revealMainUi, 4500);
+
     // Initial state hydration
     switchSourceInputMode("upload");
     switchRightTab("queue");
+    setIntroStatus("Initializing secure desktop bridge…");
     await loadDefaultPaths();
+    setIntroStatus("Loading Workday EIB v45.1 engine & credentials…");
     await initClaudeAgent();
     await initFabricConnector();
     updateStepSummaries();
     updateIngestButtonState();
     refreshIcons();
+
+    const elapsedMs = Date.now() - introStartMs;
+    const remainingMs = Math.max(0, MIN_INTRO_MS - elapsedMs);
+    setTimeout(() => {
+      clearTimeout(fallbackRevealTimer);
+      revealMainUi();
+    }, remainingMs);
   });
 })();
