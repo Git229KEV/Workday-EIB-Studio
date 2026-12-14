@@ -346,7 +346,7 @@
     onFabricParamsChange();
   }
 
-  function applyFabricStatusUI(st) {
+  function applyFabricStatusUI(st, opts = {}) {
     const wsLbl = document.getElementById("fabricWorkspaceLabel");
     const dbLbl = document.getElementById("fabricDatabaseLabel");
     const badge = document.getElementById("fabricConnBadge");
@@ -374,7 +374,7 @@
         badge.innerText = st.odbc_driver ? "Ready (ODBC OK)" : "No ODBC driver";
         badge.style.backgroundColor = st.odbc_driver ? "var(--accent-subtle)" : "rgba(248,113,113,0.14)";
         badge.style.color = st.odbc_driver ? "var(--success)" : "var(--error)";
-        if (box) box.classList.add("hidden");
+        if (box && !opts.keepOpen) box.classList.add("hidden");
       } else {
         badge.innerText = "Endpoint not set";
         badge.style.backgroundColor = "rgba(251,191,36,0.12)";
@@ -459,8 +459,14 @@
     const res = await api.set_fabric_config(server, database, "OneView-Prod", auth_mode, username, secret);
     if (res && res.success) {
       fabricStatus = res.status;
-      applyFabricStatusUI(res.status);
-      showFabricSettingsMsg("Fabric settings saved (secrets protected in Windows Credential Manager).", false);
+      applyFabricStatusUI(res.status, { keepOpen: true });
+      let savedMsg = "Fabric settings saved (secrets protected in Windows Credential Manager).";
+      if (auth_mode === "ActiveDirectoryInteractive") {
+        savedMsg = "Fabric settings saved.\nMicrosoft authentication tokens are protected using Windows DPAPI.";
+      } else if (auth_mode === "ActiveDirectoryIntegrated") {
+        savedMsg = "Fabric settings saved.\nWindows Integrated SSO uses your active Windows session.";
+      }
+      showFabricSettingsMsg(savedMsg, false);
       logToConsole(`[Fabric] Saved connection config: ${database} (${auth_mode})`);
       return true;
     }
