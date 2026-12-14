@@ -585,9 +585,19 @@
         </div>
 
         <div id="rightPaneConsole" class="hidden flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
-          <div id="terminalLog" class="console-body flex-1 min-h-0 overflow-y-auto rounded-lg p-3 space-y-1.5 border" style="border-color: var(--border);">
-            <div style="color: var(--text-muted);">[System] Workday EIB Ingest Studio Hardened Desktop Engine initialized.</div>
-            <div style="color: var(--success);">[Ready] Select a source file or query Microsoft Fabric to begin.</div>
+          <div class="console-shell">
+            <div class="console-toolbar">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--success);"></span>
+                <span class="text-[12px] font-medium truncate" style="color: var(--text-primary);">Activity Console</span>
+                <span id="consoleEntryCount" class="badge-pill mono" style="background-color: var(--bg-input); border: 1px solid var(--border); color: var(--text-muted);">0 events</span>
+              </div>
+              <button type="button" id="btnCopyConsole" class="btn-tertiary text-[11.5px] py-0.5 px-2 shrink-0" title="Copy formatted console log to clipboard">
+                <i data-lucide="copy" class="w-3.5 h-3.5 shrink-0"></i>
+                <span id="btnCopyConsoleText">Copy log</span>
+              </button>
+            </div>
+            <div id="terminalLog" class="console-stream" role="log" aria-live="polite" aria-label="Application activity log"></div>
           </div>
         </div>
       </div>

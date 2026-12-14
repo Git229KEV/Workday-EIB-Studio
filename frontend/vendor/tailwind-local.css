@@ -411,6 +411,208 @@ svg {
 }
 
 /* ============================================================================
+ * STRUCTURED READABLE CONSOLE STYLES
+ * ============================================================================ */
+.console-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  border-radius: 10px;
+  background-color: #090D12;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.console-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 7px 12px;
+  background-color: rgba(18, 24, 32, 0.85);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.console-stream {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.console-row {
+  display: grid;
+  grid-template-columns: 54px 76px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border-left: 2px solid transparent;
+  transition: background-color 120ms ease;
+}
+
+.console-row:hover {
+  background-color: rgba(241, 245, 249, 0.035);
+}
+
+.console-row.level-error {
+  background-color: rgba(248, 113, 113, 0.07);
+  border-left-color: #F87171;
+}
+
+.console-row.level-success {
+  background-color: rgba(16, 185, 129, 0.055);
+  border-left-color: #34D399;
+}
+
+.console-row.level-warn {
+  background-color: rgba(251, 191, 36, 0.055);
+  border-left-color: #FBBF24;
+}
+
+.console-row.level-ai {
+  background-color: rgba(129, 140, 248, 0.055);
+  border-left-color: #818CF8;
+}
+
+.console-ts {
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #5E6C7E;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.console-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+}
+
+.console-tag.tag-system   { background: rgba(148, 163, 184, 0.12); color: #CBD5E1; border-color: rgba(148, 163, 184, 0.22); }
+.console-tag.tag-success  { background: rgba(16, 185, 129, 0.14);  color: #34D399; border-color: rgba(16, 185, 129, 0.28); }
+.console-tag.tag-ai       { background: rgba(129, 140, 248, 0.16); color: #A5B4FC; border-color: rgba(129, 140, 248, 0.30); }
+.console-tag.tag-info     { background: rgba(56, 189, 248, 0.13);  color: #7DD3FC; border-color: rgba(56, 189, 248, 0.26); }
+.console-tag.tag-warn     { background: rgba(251, 191, 36, 0.14);  color: #FBBF24; border-color: rgba(251, 191, 36, 0.28); }
+.console-tag.tag-error    { background: rgba(248, 113, 113, 0.16); color: #FCA5A5; border-color: rgba(248, 113, 113, 0.32); }
+.console-tag.tag-security { background: rgba(45, 212, 191, 0.13);  color: #5EEAD4; border-color: rgba(45, 212, 191, 0.26); }
+
+.console-msg {
+  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  font-size: 12.25px;
+  line-height: 1.5;
+  color: #D6DFEB;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.console-row.level-error .console-msg { color: #FECACA; font-weight: 500; }
+.console-row.level-success .console-msg { color: #D1FAE5; font-weight: 500; }
+.console-row.level-warn .console-msg { color: #FEF3C7; }
+
+.console-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 4px 4px 4px;
+  user-select: none;
+}
+
+.console-divider::before,
+.console-divider::after {
+  content: "";
+  flex: 1 1 0%;
+  height: 1px;
+  background-color: var(--border);
+}
+
+.console-divider-label {
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.console-divider.is-success .console-divider-label { color: var(--success); }
+.console-divider.is-success::before,
+.console-divider.is-success::after { background-color: rgba(16, 185, 129, 0.32); }
+
+.console-summary-card {
+  margin: 4px 4px 6px 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: rgba(16, 185, 129, 0.07);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+
+.console-summary-card.is-error {
+  background-color: rgba(248, 113, 113, 0.07);
+  border-color: rgba(248, 113, 113, 0.32);
+}
+
+.console-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.console-kv-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.console-kv-val {
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .console-row {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .console-ts {
+    display: none;
+  }
+  .console-summary-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ============================================================================
  * RESPONSIVE WORKBENCH, MODAL & COMPONENT LAYOUT RULES
  * ============================================================================ */
 

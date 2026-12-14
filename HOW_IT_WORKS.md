@@ -1,173 +1,202 @@
-# Workday Accounting Journal EIB Ingest System — Architecture & Workflow Documentation
+# Workday Accounting Journal EIB Ingest Studio — How It Works
 
-This document explains the end-to-end architecture, data transformation rules, execution flow, and user interfaces of the **Workday Accounting Journal EIB Ingest System (v45.1)**.
+This document describes the end-to-end architecture, **Claude AI primary / Local Rule Engine fallback** mapping pipeline, Microsoft Fabric integration, security controls, and Workday `v45.1` transformation rules for **Workday Accounting Journal EIB Ingest Studio (`v2.1.1`)**.
 
 ---
 
 ## 1. Executive Summary
 
-The system automates the ingestion of raw accounting journal entries from source files (`Accounting_Journal_Raw_02_202601.xlsx` and `Accounting_Journal_RawAgg_01_202501.xlsx`) into official Workday Enterprise Interface Builder (EIB) two-sheet spreadsheets (`Import_Accounting_Journal_v45.0_LE01_2026_P2.xlsx` and `Import_Accounting_Journal_v45.0_LE01_2025_P1.xlsx`).
+**Workday Accounting Journal EIB Ingest Studio** (`WorkdayEIBStudio.exe`) is a zero-port, security-hardened Windows desktop application that transforms raw accounting journal files (`.xlsx` / `.csv`) or live **Microsoft Fabric** General Ledger query results into official **Workday v45.1 Two-Sheet Import Accounting Journal** EIB spreadsheets.
 
-Key Features:
-- **Restored 2025 Mapping Architecture**: 
-  - Sheet 1 (`Import Accounting Journal`): Exactly **1 journal header row** (Row 6) for `01-2025-P1` (`Header Key* = 1`).
-  - Sheet 2 (`Journal Entry Line Replacement`): Exactly **8 journal line rows** (Rows 6 to 13), all linked to `Header Key = 1`.
-  - `Line Key` mapped from `ROW_ID` (1..8) and `Line Order` mapped from `LineOrder` (1..8).
-- **2026 Mapping Architecture**:
-  - Sheet 1 (`Import Accounting Journal`): **20 journal headers** (Rows 6 to 25, `Header Key* 1..20`).
-  - Sheet 2 (`Journal Entry Line Replacement`): **222 journal lines** (Rows 6 to 227), with `Header Key` occurrences strictly preserved from source file.
-  - `Line Key` mapped from `ROW_ID` and `Line Order` mapped from `LineOrder`.
-- **Spend Category Mapping Lookup (`Spend Categories.xlsx`)**:
-  - The second sheet (`Journal Entry Line Replacement`) contains `Ledger Account` in Column F (Col 6) and `Spend Category` in Column Y (Col 25).
-  - For every record, the system references `Spend Categories.xlsx` (159 accounts) and maps the matching `Spend Category` (e.g. `74900 -> SC098`, `74800 -> SC048`, `77100 -> SC049`, `75400 -> SC043`, `64100 -> SC088`, `75000 -> SC109`, `75050 -> SC110`, `14200 -> SC110`, `14100 -> SC078`, `16700 -> SC006`, `16750 -> SC110`, `80400 -> SC192`, etc.) into Column 25.
-- **Date-Wise Output Generation**:
-  - Output files are automatically saved into a date-stamped folder: `output/YYYY-MM-DD/` (e.g., `output/2026-10-29/`).
-  - File names strictly follow the Workday standard:
-    - 2025 File: `Import_Accounting_Journal_v45.0_LE01_2025_P1.xlsx`
-    - 2026 File: `Import_Accounting_Journal_v45.0_LE01_2026_P2.xlsx`
-  - Synchronized root copies are also maintained at the workspace root for direct access.
-- **Two-Sheet Relational Integrity**: Sheet 1 (`Import Accounting Journal`) contains journal headers linked via `Header Key*` to Sheet 2 (`Journal Entry Line Replacement`) containing line items linked via `Header Key`.
-- **Zero Template Corruption**: Preserves Workday XML namespaces, macros, metadata, and validation headers in **Rows 1–5** in both sheets.
-- **Field Alignments**:
-  - **Sheet 1 Col 5 (`Col E`) & Col 6 (`Col F`)**: Both populated with `Accounting Journal ID` (`AccountingJournalID` / `JournalKey`).
-  - **Sheet 2 Col 6 (`Col F`)**: `Ledger Account` mapped from `LedgerAccountReferenceID` (preserving alphanumeric subaccounts like `18000_01_02`).
-  - **Sheet 2 Col 7 (`Col G`)**: `Account Set` mapped from `LedgerAccountReferenceID_ParentID` (`ACCOUNT_SET`).
-  - **Cost Center (`Col AA` / Col 27)**: Formatted as a **3-digit number** (e.g. `'000'`, `'090'`, `'070'`, `'200'`) with leading zeros preserved and text format `@`.
-  - **Zero Amount Preservation**: Source file zero amounts for debits and credits are populated as `0.0` (not left empty).
-  - **Line Memo Null & Blank Integrity**: Cells with `"NULL"` or empty values under `LineMemo` in the source file are mapped strictly as blank (empty) cells under `Memo` (`Col T` / Col 20 in Sheet 2) with no fallback to `JournalEntryMemo`.
+### Core Design Principles
+1. **Self-Contained Executable**: All runtime assets—the official Workday `v45.1` template (`Import_Accounting_Journal_v45.1.template.xlsx`), master Spend Category lookup (`Spend Categories.xlsx`, 159 accounts), Claude domain skill (`SKILL.md`), and self-hosted UI—are bundled inside `WorkdayEIBStudio.exe`.
+2. **Claude AI Primary + Local Rule Engine Fallback**:
+   - When configured and explicitly opted-in, **Claude AI Agent** analyzes the complete source schema (headers, inferred types, null counts, and synthetic placeholders—never raw values) and maps all 31 core Workday Header, Line, and Worktag fields plus extra Workday columns.
+   - Whenever Claude is unconfigured, offline, disabled by policy, not opted-in, errors, or leaves any field unmapped, the deterministic **Local Rule Engine** takes over automatically with zero interruption.
+3. **Deterministic Financial Invariants**: Regardless of whether Claude AI or the Local Rule Engine produced the column plan, local Python code independently enforces Debit/Credit anti-swap checks, exact `$0.00` balance validation, `NULL` memo blanking, 3-digit Cost Center formatting, Spend Category lookup, underscore stripping for Intercompany Affiliates, and spreadsheet formula neutralization.
 
-```
-+-------------------------------------------------------+
-|  Select Source Accounting File                        |
-|  [1] Accounting_Journal_Raw_02_202601.xlsx            |
-|  [2] Accounting_Journal_RawAgg_01_202501.xlsx         |
-|  [3] Process BOTH 2025 and 2026 files                 |
-+---------------------------+---------------------------+
-                            |
-                            v
-+-------------------------------------------------------+
-|  Spend Category Lookup Engine                         |
-|  - Reads 'Spend Categories.xlsx'                      |
-|  - Maps Ledger Account -> Spend Category              |
-+---------------------------+---------------------------+
-                            |
-                            v
-+-------------------------------------------------------+
-|       Date-Wise Output Directory Creation             |
-|       output/YYYY-MM-DD/                              |
-|       - Import_Accounting_Journal_v45.0_LE01_2026_P2  |
-|       - Import_Accounting_Journal_v45.0_LE01_2025_P1  |
-+-------------------------------------------------------+
+---
+
+## 2. End-to-End Execution Pipeline
+
+```text
++-----------------------------------------------------------------------------+
+|  1. LAUNCH & INTRO SPLASH (desktop_app.py + frontend/index.html)            |
+|     - Launches pywebview (Edge WebView2) with strict CSP & zero open ports  |
+|     - Displays animated circular-ring intro splash while hydrating:         |
+|       • Default output folder & opaque SelectionRegistry tokens             |
+|       • Claude AI status (Windows Credential Manager)                       |
+|       • Microsoft Fabric status (ODBC driver + DPAPI token cache)           |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|  2. SOURCE INGESTION (Step 1: Local Upload OR Microsoft Fabric)             |
+|     A) Local Upload: 1–12 .xlsx / .csv files (<= 20 MiB each)               |
+|        • Validated for extension, magic bytes, zip-bomb ratios & XML safety |
+|        • Registered in SelectionRegistry -> opaque file_id sent to UI       |
+|     B) Microsoft Fabric Direct Query (fabric_connector.py)                  |
+|        • Queries OneView-Prod > wh_oneview via parameterized T-SQL          |
+|        • Auth: Entra ID Interactive SSO (DPAPI cache), Windows Integrated,  |
+|          Service Principal, or SQL Auth (Windows Credential Manager)        |
+|        • Exports result to secure temp staging CSV & assigns opaque file_id |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|  3. SCHEMA MAPPING ENGINE (run_agent.py + claude_agent.py)                  |
+|     - Reads source via lightweight _PandasLite (openpyxl + csv.DictReader)  |
+|     - Primary: Claude AI Agent (if opted-in, key present, policy allowed)   |
+|       • Sends ONLY schema metadata (column names, types, null counts)       |
+|       • Maps all core Header/Line/Worktag fields + extra Row 5 columns      |
+|       • Validated by validate_ai_mapping_response():                        |
+|         - Rejects unknown columns & malformed JSON                          |
+|         - Blocks Debit/Credit swap or duplicate assignment                  |
+|         - Withholds mappings with confidence < 0.85 for human review        |
+|     - Fallback: Local Rule Engine                                           |
+|       • Automatically fills any field left unmapped by Claude, OR handles   |
+|         the entire mapping when Claude is unavailable/disabled              |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|  4. WORKDAY v45.1 TWO-SHEET WRITER & ACCOUNTING VALIDATION                  |
+|     - Clones bundled Import_Accounting_Journal_v45.1.template.xlsx          |
+|     - Preserves Rows 1–5 (Workday XML metadata & headers) 100% intact       |
+|     - Writes Sheet 1 (Headers) & Sheet 2 (Lines) starting at Row 6          |
+|     - Cross-references Spend Categories.xlsx (159 ledger account rules)     |
+|     - Neutralizes spreadsheet formula prefixes (=, +, -, @) in text cells   |
+|     - Verifies Total Debits == Total Credits ($0.00 variance):              |
+|       • Unbalanced workbooks fail integrity check and are never committed   |
+|     - Saves atomically to authorized destination folder                     |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|  5. LIVE VALIDATION & STRUCTURED ACTIVITY CONSOLE                           |
+|     - Updates Queue & Validation cards (Balance, LineMemo, Worktags)        |
+|     - Streams timestamped, color-coded events + 2x2 run summary card to     |
+|       the Activity Console (with one-click Copy log & Clear log)            |
+|     - Enables Open in Excel & Reveal in Explorer via opaque output_id       |
++-----------------------------------------------------------------------------+
 ```
 
 ---
 
-## 2. Workday EIB Spreadsheet Layout (v45.1 Two-Sheet)
+## 3. Claude AI Primary Mapping & Automatic Fallback
 
-### 2.1 Sheet 1: `Import Accounting Journal` (Header Sheet)
-
-| Field Label | EIB Column | Excel Col | Source Field / Rule |
-|:---|:---:|:---:|:---|
-| **Header Key\*** | `B` | 2 | Sequential Integer (`1..N`) for each unique journal header |
-| **Add Only** | `C` | 3 | `AddOnlyJournal` (`'Y'` or `'N'`, default `'Y'`) |
-| **Accounting Journal** | **`E`** | **5** | **Populated with the same value as Column F (`Accounting Journal ID`)** |
-| **Accounting Journal ID** | **`F`** | **6** | **`AccountingJournalID` / `JournalKey`** |
-| **Company\*** | `L` | 12 | `CompanyReferenceID` (`LE01`) |
-| **Currency\*** | `M` | 13 | `Currency` (`USD`) |
-| **Ledger Type\*** | `N` | 14 | `LedgerType` (standardized to `Actuals`) |
-| **Accounting Date\*** | `P` | 16 | `AccountingDate` (`YYYY-MM-DD`) |
-| **Journal Source\*** | `Q` | 17 | `JournalSource` (`Manual_Journal`) |
-| **Record Quantity** | `U` | 21 | `Record_Quantity` (`'N'`) |
-| **Journal Entry Memo** | `V` | 22 | `JournalEntryMemo` |
-| **External Reference ID** | `W` | 23 | `JournalExternalReferenceID` |
-| **Auto Complete** | `AG` | 33 | Populated with `'Y'` for automated ingestion |
-
-### 2.2 Sheet 2: `Journal Entry Line Replacement` (Lines Sheet)
-
-| Field Label | EIB Column | Excel Col | Source Field / Rule |
-|:---|:---:|:---:|:---|
-| **Header Key** | `B` | 2 | **2026**: Count strictly matches source file occurrences<br>**2025**: All 8 lines link to `Header Key = 1` |
-| **Line Key** | **`C`** | **3** | **Mapped directly from `ROW_ID` column** in source file |
-| **Line Order** | **`D`** | **4** | **Mapped directly from `LineOrder` column** in source file |
-| **Line Company** | `E` | 5 | `LineCompanyReferenceID` (`LE01`) |
-| **Ledger Account** | **`F`** | **6** | **`LedgerAccountReferenceID` (e.g. `74900`, `74800`, `18000_01_02`)** |
-| **Account Set** | **`G`** | **7** | **`LedgerAccountReferenceID_ParentID` (`ACCOUNT_SET`)** |
-| **Debit Amount** | `J` | 10 | `DebitAmount` (**zeros in source populated as `0.0`**) |
-| **Credit Amount** | `K` | 11 | `CreditAmount` (**zeros in source populated as `0.0`**) |
-| **Currency** | `L` | 12 | `LineCurrency` (`USD`) |
-| **Memo** | `T` | 20 | `LineMemo` (cells with `"NULL"` or empty values mapped as blank; no fallback to `JournalEntryMemo`) |
-| **External Reference ID** | `U` | 21 | `JournalLineExternalReferenceID` |
-| **Budget Date** | `V` | 22 | `BudgetDate` |
-| **Revenue Category** | `W` | 23 | `Worktag_Revenue_Category_ID` |
-| **Spend Category** | **`Y`** | **25** | **Looked up from `Spend Categories.xlsx` based on `Ledger Account` (Col 6)** |
-| **Cost Center** | **`AA`** | **27** | **Formatted as 3-digit number** (e.g. `'000'`, `'090'`, `'070'`, `'200'`) |
-| **Intercompany Affiliate** | **`AC`** | **29** | Auto-detected from `Worktag_Intercompany_Affiliate_ID`, `Intercompany Affiliate`, `Affliate Company`, `Affiliate Company`, `Affiliate`, or `TradingPartner` (blank if absent; underscores in values completely removed with no spaces added, e.g. `'LE_04'` -> `'LE04'`) |
-| **Balancing Worktag Affiliate** | **`AE`** | **31** | `Worktag_Business_Unit_ID` (dynamic Row 5 lookup) |
-| **Additional / New Columns** | *Dynamic* | *Auto* | **Auto-Schema Discovery** matches any additional/new source & target columns (`Book Code`, `Document Link`, `Exclude from Spend Report`, `Supplier`, `Customer`, `Project`, etc.) |
-
----
-
-## 3. Comparison: 2025 vs 2026 Dataset Mapping
-
-| Metric / Attribute | 2025 Dataset (`Accounting_Journal_RawAgg_01_202501.xlsx`) | 2026 Dataset (`Accounting_Journal_Raw_02_202601.xlsx`) |
-|:---|:---|:---|
-| **Target Output File** | `Import_Accounting_Journal_v45.0_LE01_2025_P1.xlsx` | `Import_Accounting_Journal_v45.0_LE01_2026_P2.xlsx` |
-| **Date-Wise Directory** | `output/<YYYY-MM-DD>/` | `output/<YYYY-MM-DD>/` |
-| **Sheet 1 (Headers)** | **1 Header Row** (Row 6, `01-2025-P1`) | **20 Header Rows** (Rows 6 to 25) |
-| **Sheet 2 (Lines)** | **8 Line Rows** (Rows 6 to 13, all `HeaderKey = 1`) | **222 Line Rows** (Rows 6 to 227) |
-| **Spend Categories Mapped** | **2 lines** (`74800 -> SC048`, `77100 -> SC049`) | **56 lines** (`74900 -> SC098`, `75400 -> SC043`, etc.) |
-| **Line Key & Line Order** | Mapped from `ROW_ID` (1..8) & `LineOrder` (1..8) | Mapped from `ROW_ID` & `LineOrder` |
-| **Financial Balance** | Total: **$96,086,590.02** (Variance: **$0.00**) | Total: **$9,367,000.88** (Variance: **$0.00**) |
-
----
-
-## 4. Execution & Verification
-
-### Interactive Terminal Run
-```powershell
-python run_agent.py
-```
-*Allows interactive selection of [1] 2026, [2] 2025, or [3] Process BOTH files simultaneously.*
-
-### Automated Batch Run (Both 2025 and 2026)
-```powershell
-python run_agent.py --all
-```
-
-### Direct Single File Ingest
-```powershell
-# Ingest 2025:
-python run_agent.py --source Accounting_Journal_RawAgg_01_202501.xlsx
-
-# Ingest 2026:
-python run_agent.py --source Accounting_Journal_Raw_02_202601.xlsx
-```
-
-### Interactive Web Studio
-```powershell
-python launch_studio.py
-```
-*Opens [http://localhost:8080](http://localhost:8080) for real-time verification, worktag summary, and spreadsheet downloads.*
-
----
-
-## 5. Claude AI Agent Autonomous Engine (`v1.4.0`)
-
-Starting in **v1.4.0**, the workbench introduces a **Dual Ingestion Engine**:
-1. **Local Rule Engine (Deterministic)**: Fast, offline mapper using `_PandasLite` and local lookup tables.
-2. **Claude AI Agent (Autonomous)**: Powered by Anthropic Messages API and guided by the domain skill (`skills/workday-eib-mapper/SKILL.md`).
+### How Claude AI Maps Your Schema
+1. **Domain Skill Loading**: `ClaudeAgent` loads accounting rules from `skills/workday-eib-mapper/SKILL.md`.
+2. **Privacy-Safe Payload Construction (`build_privacy_safe_ai_payload`)**:
+   - Extracts only source column names, inferred data types (`integer`, `decimal`, `date`, `string`, `empty`), null counts, and synthetic placeholders (e.g., `<DECIMAL>`, `<DATE>`, `<TEXT>`).
+   - **Never transmits** real monetary amounts, account numbers, journal memos, emails, or customer/vendor names to Anthropic.
+3. **Full-Schema Mapping (`ALLOWED_AI_CORE_KEYS`)**:
+   - Claude maps up to **31 core Workday fields** across Header, Line, and Worktag sections (mapped internally via `CLAUDE_TO_INTERNAL_CORE_KEY`) plus any extra matching Workday Row 5 columns in `auto_discovered_mappings`.
+   - This allows completely custom ERP exports (e.g., `BatchRef`, `EntityOrg`, `GL_Code`, `Dr_Val`, `Cr_Val`, `DeptNum`, `PartnerCo`) to map cleanly into Workday `v45.1` without manual renaming.
+4. **Independent Local Safety Validation (`validate_ai_mapping_response`)**:
+   - Strict schema validation rejects unexpected keys or invalid column names.
+   - Anti-swap guards reject any AI proposal that maps an explicit debit source column to `credit` or an explicit credit source column to `debit`, assigns the same source column to both debit and credit, or diverts debit/credit columns to non-amount fields.
+   - Extra auto-discovered columns below `0.85` confidence are withheld as `review_required` rather than silently written.
+5. **Seamless Local Fallback**:
+   - Per-field fallback: If Claude maps 10 of 12 fields and leaves 2 as `null`, the Local Rule Engine resolves those remaining fields via `_CORE_SOURCE_ALIASES`.
+   - Full fallback: If Claude is not enabled, has no API key, is disabled by enterprise policy (`WORKDAY_EIB_DISABLE_EXTERNAL_AI=1`), or encounters an API/network/validation error, the Local Rule Engine executes the full mapping offline and logs the fallback reason in the Activity Console.
 
 ### Supported Claude Models
-- `claude-sonnet-5-5` (Claude Sonnet 5.5 — Default recommended model)
-- `claude-haiku-5-5` (Claude Haiku 5.5 — High-speed, lightweight processing)
-- `claude-opus-5-5` (Claude Opus 5.5 — Deep complex accounting reasoning)
-- `claude-fable-5-2` (Claude Fable 5.2 — Advanced experimental agentic model)
+| Model ID | Description |
+| :--- | :--- |
+| `claude-sonnet-5-5` | Recommended balanced reasoning & speed |
+| `claude-haiku-5-5` | High-speed lightweight schema mapping |
+| `claude-opus-5-5` | Deep accounting & complex multi-ERP reasoning |
+| `claude-fable-5-2` | Extended agentic reasoning |
 
-### Domain Skill Architecture (`skills/workday-eib-mapper/SKILL.md`)
-The Claude AI Agent loads domain-specific accounting rules from `skills/workday-eib-mapper/SKILL.md` covering:
-- **Two-Sheet Journal Relations**: Header deduplication on Sheet 1 (`Import Accounting Journal`) and line item linkage on Sheet 2 (`Journal Entry Line Replacement`) via `Header Key`.
-- **EIB Workbook Extraction**: Automatic detection of Workday metadata rows (skipping rows 1–4 and reading Row 5 `Fields`), allowing raw exports or existing EIB files to be re-ingested.
-- **Spend Category Resolution**: Dynamic lookup against `spend category 1.xlsx` (155 rules) with fallback to raw source worktags.
-- **Intercompany Affiliate Sanitization**: Auto-discovery of intercompany affiliate columns and complete stripping of underscores (`LE_04` -> `LE04`).
-- **Data Hygiene**: Preserving explicit `0.0` debits/credits, formatting 3-digit Cost Centers (`000`), and keeping empty memo cells strictly blank (`None`).
-- **Resilience**: Up to 8,192 token responses with regex JSON recovery and automatic omission of deprecated model parameters (such as `temperature`).
+---
+
+## 4. Workday `v45.1` Two-Sheet Relational Layout
+
+Both sheets preserve **Rows 1–5** completely untouched; populated rows begin at **Row 6**.
+
+### 4.1 Sheet 1: `Import Accounting Journal` (Header Sheet)
+
+| Excel Col | Col Index | Workday EIB Field | Mapping & Normalization Rule |
+| :---: | :---: | :--- | :--- |
+| `B` | 2 | **Header Key\*** | Sequential integer (`1..N`) per deduplicated journal header |
+| `C` | 3 | **Add Only** | `AddOnlyJournal` (`'Y'` or `'N'`; defaults to `'Y'`) |
+| `E` | 5 | **Accounting Journal** | **Strictly Blank (`None`)** across all data rows |
+| `F` | 6 | **Accounting Journal ID** | Mapped from `AccountingJournalID` / `JournalKey` |
+| `L` | 12 | **Company\*** | Mapped from `CompanyReferenceID` (default `'LE01'`) |
+| `M` | 13 | **Currency\*** | Mapped from `Currency` (default `'USD'`) |
+| `N` | 14 | **Ledger Type\*** | Standardized to `'Actuals'` |
+| `P` | 16 | **Accounting Date\*** | Formatted as `YYYY-MM-DD` |
+| `Q` | 17 | **Journal Source\*** | Mapped from `JournalSource` (default `'Manual_Journal'`) |
+| `U` | 21 | **Record Quantity** | **Strictly Blank (`None`)** across all data rows |
+| `V` | 22 | **Journal Entry Memo** | Header memo (formula-injection neutralized) |
+| `W` | 23 | **External Reference ID** | Mapped from `JournalExternalReferenceID` |
+| `AG` | 33 | **Auto Complete** | Always populated as `'Y'` |
+
+### 4.2 Sheet 2: `Journal Entry Line Replacement` (Lines Sheet)
+
+| Excel Col | Col Index | Workday EIB Field | Mapping & Normalization Rule |
+| :---: | :---: | :--- | :--- |
+| `B` | 2 | **Header Key** | Foreign key linked to Sheet 1 `Header Key*` |
+| `C` | 3 | **Line Key** | Mapped from `ROW_ID` (`1..N`) |
+| `D` | 4 | **Line Order** | Mapped from `LineOrder` (`1..N`) |
+| `E` | 5 | **Line Company** | Mapped from `LineCompanyReferenceID` (default `'LE01'`) |
+| `F` | 6 | **Ledger Account** | Pure numeric accounts stored as `int` (`74900`); alphanumeric subaccounts stored as text (`'18000_01_02'`) |
+| `G` | 7 | **Account Set** | `LedgerAccountReferenceID_ParentID` (default `'ACCOUNT_SET'`) |
+| `J` | 10 | **Debit Amount** | Float rounded to 2 decimals; explicit `0.0` preserved as `0.0` |
+| `K` | 11 | **Credit Amount** | Float rounded to 2 decimals; explicit `0.0` preserved as `0.0` |
+| `L` | 12 | **Currency** | Mapped from `LineCurrency` (default `'USD'`) |
+| `T` | 20 | **Memo** | `LineMemo`: `'NULL'`, `'NONE'`, `'NAN'`, or empty -> **strictly blank (`None`)** with zero fallback to header memo |
+| `U` | 21 | **External Reference ID** | Mapped from `JournalLineExternalReferenceID` |
+| `V` | 22 | **Budget Date** | Formatted as `YYYY-MM-DD` |
+| `W` | 23 | **Revenue Category** | Mapped from `Worktag_Revenue_Category_ID` |
+| `Y` | 25 | **Spend Category** | Looked up from `Spend Categories.xlsx` (159 rules) by `Ledger Account`, with fallback to source Spend Category |
+| `AA` | 27 | **Cost Center** | Zero-padded **3-digit text** (`'000'`, `'070'`, `'090'`, `'200'`) formatted as Excel `@` |
+| `AC` | 29 | **Intercompany Affiliate** | Auto-detected from affiliate columns; all underscores removed without adding spaces (`'LE_04'` -> `'LE04'`) |
+| `AE` | 31 | **Balancing Worktag Affiliate** | Mapped from `Worktag_Business_Unit_ID` via dynamic Row 5 header detection |
+| *Dynamic* | *Auto* | **Extra Columns** | Additional Workday Row 5 columns discovered & mapped by Claude AI or local schema matching |
+
+---
+
+## 5. Microsoft Fabric Direct Query Workflow
+
+1. **Connection Configuration** (`fabric_connector.py`):
+   - Connects via `pyodbc` using Microsoft ODBC Driver 18/17 for SQL Server with `Encrypt=yes; TrustServerCertificate=no`.
+   - Validates server hostnames against strict Fabric endpoint rules.
+   - **Entra ID Interactive SSO** acquires OAuth tokens via `msal` and persists the token cache encrypted with **Windows DPAPI** (`msal-extensions`). When saved, the UI confirms:
+     > *"Fabric settings saved. Microsoft authentication tokens are protected using Windows DPAPI."*
+   - **Service Principal** and **SQL Auth** secrets are stored strictly in **Windows Credential Manager** (`keyring`), never in plaintext JSON.
+2. **Parameterized Query Execution**:
+   - Syncs companies from `[gold].[DimCompany]`.
+   - Runs parameterized T-SQL queries (`@CompanyKey`, `@CompanyCode`, `@FromFyp`, `@ToFyp`) against `wh_oneview` with zero string interpolation.
+   - Writes results to a private per-user temporary staging file and registers it with an opaque `file_id` so it flows through the exact same validation and EIB mapping pipeline as local files.
+
+---
+
+## 6. Activity Console & Live Validation
+
+The right-hand workbench panel provides two synchronized views:
+
+1. **Queue & Validation Tab**:
+   - Lists 1–12 queued local or Fabric files with row counts, detected extra columns, and status chips (`Ready`, `Processing…`, `Passed`, `Error`).
+   - Displays three live accounting validation rows:
+     - **Debit / Credit balance** (`$0.00` variance verification)
+     - **LineMemo null handling** (0 literal `NULL` strings)
+     - **Worktags & 5-digit accounts** (Spend Category match count, Intercompany Affiliate count, 3-digit Cost Centers)
+2. **Activity Console Tab**:
+   - Displays a structured, readable stream of timestamped (`HH:MM:SS`) events with aligned, color-coded category badges (`SYSTEM`, `ENGINE`, `CLAUDE`, `FALLBACK`, `FABRIC`, `SOURCE`, `SCHEMA`, `INGEST`, `BALANCE`, `SAVED`, `SECURITY`, `ERROR`).
+   - Groups ingestion runs cleanly with horizontal section dividers and appends a **2×2 Run Summary Card** showing the mapping engine used, lines mapped, balance verification, and output filename.
+   - Includes a live event counter, error badge indicator on the tab header, **Copy log**, and **Clear log** controls.
+
+---
+
+## 7. Security Controls Summary
+
+All 11 findings from the enterprise security audit (`F-01` through `F-11`) are enforced by default and verified by automated tests in `tests/test_security_hardening.py`:
+
+- **Credential Protection (`F-01`, `F-02`)**: Anthropic API keys and Fabric secrets live in Windows Credential Manager; Entra ID tokens are encrypted via Windows DPAPI; legacy plaintext config files are automatically migrated and scrubbed.
+- **IPC & Navigation Hardening (`F-03`, `F-04`, `F-05`, `F-06`)**: Zero open localhost ports, strict Content Security Policy (`script-src 'self'; connect-src 'none'`), zero inline scripts/handlers, opaque server-issued `file_id` / `dir_id` / `output_id` handles via `SelectionRegistry`, and strict URL navigation allowlisting.
+- **AI Privacy & Output Safety (`F-07`, `F-11`)**: Explicit user opt-in + consent required for external AI, enterprise kill-switch (`WORKDAY_EIB_DISABLE_EXTERNAL_AI=1`), schema-only payload transmission, anti-swap debit/credit checks, and mandatory `$0.00` balance integrity gating.
+- **Input & Log Hygiene (`F-08`, `F-09`, `F-10`)**: Strict `.xlsx`/`.csv` validation (20 MiB cap, magic bytes, zip-bomb ratio limits), formula-injection neutralization (`=`, `+`, `-`, `@`), generic UI errors with correlation IDs, and automatic redaction of keys/tokens/emails in `%LOCALAPPDATA%\WorkdayEIBStudio\logs\app.log`.
+
+For full security specifications, see [`SECURITY.md`](./SECURITY.md).

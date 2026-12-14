@@ -7,17 +7,13 @@ block_cipher = None
 
 added_files = [
     ('assets', 'assets'),
-    ('frontend', 'frontend'),
-    ('source', 'source'),
-    ('target', 'target'),
+    ('frontend/index.html', 'frontend'),
+    ('frontend/app.js', 'frontend'),
+    ('frontend/vendor', 'frontend/vendor'),
+    ('source/Spend Categories.xlsx', 'source'),
+    ('target/Import_Accounting_Journal_v45.1.template.xlsx', 'target'),
     ('skills', 'skills'),
-    ('Spend Categories.xlsx', '.'),
-    ('spend category 1.xlsx', '.'),
-    ('spend category.xlsx', '.'),
-    ('mapping_import_accounting_journal.json', '.'),
-    ('mapping_submit_accounting_journal.json', '.'),
     ('HOW_IT_WORKS.md', '.'),
-    ('agent.md', '.')
 ]
 
 a = Analysis(

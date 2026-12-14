@@ -27,6 +27,8 @@
   let fabricStatus = null;
   let activeRightTab = "queue";
   let consoleErrorCount = 0;
+  let consoleEventCount = 0;
+  let consolePlainLines = [];
   let selectedEngineMode = "local";
 
   const stepCollapsed = { 1: false, 2: false, 3: false };
@@ -1379,10 +1381,19 @@
         logToConsole(`[Fallback] Local Rule Engine completed mapping${summary.fallback_reason ? " (" + summary.fallback_reason + ")" : ""}.`);
       }
 
-      logToConsole(`[Ingest] Mapped ${lines} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);
-      logToConsole(`[Balance] Debits ${debStr} | Variance ${varStr} (${isBalanced ? "BALANCED" : "UNBALANCED"})`);
+      logToConsole(`[Ingest] Mapped ${lines.toLocaleString()} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);
+      logToConsole(`[Balance] Debits ${debStr} · Variance ${varStr} (${isBalanced ? "100% BALANCED" : "UNBALANCED"})`);
       logToConsole(`[Saved] ${lastGeneratedFilename}`);
-      logToConsole(">>> INGESTION FINISHED WITH STATUS: SUCCESS\n");
+      logConsoleSummary(
+        [
+          { label: "Mapping Engine", value: summary.mapping_engine === "claude_ai" ? `Claude AI (${summary.claude_ai?.model || "sonnet"})` : "Local Rule Engine (Fallback)" },
+          { label: "Lines Mapped", value: `${lines.toLocaleString()} rows · ${scCount} Spend Cat` },
+          { label: "Balance Check", value: `${debStr} (${varStr} variance)` },
+          { label: "Output File", value: lastGeneratedFilename },
+        ],
+        !isBalanced
+      );
+      logToConsole(">>> INGESTION COMPLETED — SUCCESS");
 
       setValidationRow("valBalance", isBalanced ? "pass" : "fail", `${debStr} · ${varStr} variance`, isBalanced ? "Pass" : "Fail");
       setValidationRow("valMemo", "pass", "Strict blank verified (0 literal NULLs)", "Pass");
@@ -1509,7 +1520,16 @@
         setStatusBanner("error", "Batch failed", `${failed}/${total} files failed`, false);
       }
 
-      logToConsole(`[Bulk Summary] ${succeeded}/${total} succeeded · ${totalLines} total lines · Debits ${debStr}\n`);
+      logConsoleSummary(
+        [
+          { label: "Batch Result", value: `${succeeded} / ${total} files succeeded` },
+          { label: "Total Lines", value: `${totalLines.toLocaleString()} rows · ${totalSC} Spend Cat` },
+          { label: "Batch Balance", value: `${debStr} (${varStr} variance)` },
+          { label: "Intercompany", value: `${totalIC} mapped line(s)` },
+        ],
+        failed > 0 || !balanced
+      );
+      logToConsole(failed === 0 ? ">>> BULK INGESTION COMPLETED — SUCCESS" : `[ERROR] Bulk completed with ${failed} failed file(s).`);
     } catch (err) {
       logToConsole(`[ERROR] ${err.message}`);
       setStatusBanner("error", "Batch error", err.message, false);
@@ -1542,39 +1562,196 @@
     }
   }
 
+  function formatConsoleTimestamp() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+
+  function updateConsoleCountBadge() {
+    const el = document.getElementById("consoleEntryCount");
+    if (el) {
+      el.innerText = `${consoleEventCount} ${consoleEventCount === 1 ? "event" : "events"}`;
+    }
+  }
+
+  function classifyConsoleEntry(rawTag, text) {
+    const tagUpper = (rawTag || "INFO").toUpperCase();
+    const upperText = (text || "").toUpperCase();
+    let label = tagUpper;
+    if (tagUpper.startsWith("SCHEMA:")) label = "SCHEMA";
+    else if (tagUpper === "CLAUDE AI") label = "CLAUDE";
+    else if (tagUpper === "DESTINATION") label = "OUTPUT";
+    else if (tagUpper === "BULK SUMMARY") label = "BATCH";
+    else if (tagUpper.length > 9) label = tagUpper.slice(0, 9);
+
+    if (label === "ERROR" || upperText.includes("FAILED")) {
+      return { label: "ERROR", tagClass: "tag-error", rowClass: "level-error", isError: true };
+    }
+    if (label === "CLAUDE") {
+      return { label: "CLAUDE", tagClass: "tag-ai", rowClass: "level-ai", isError: false };
+    }
+    if (label === "SECURITY") {
+      return { label: "SECURITY", tagClass: "tag-security", rowClass: "", isError: false };
+    }
+    if (label === "FALLBACK" || label === "LIMIT" || label === "WARN") {
+      return { label, tagClass: "tag-warn", rowClass: "level-warn", isError: false };
+    }
+    if (
+      label === "SAVED" ||
+      label === "READY" ||
+      upperText.includes("100% BALANCED") ||
+      upperText.includes("CONNECTION OK") ||
+      upperText.includes("OK:")
+    ) {
+      return { label, tagClass: "tag-success", rowClass: "level-success", isError: false };
+    }
+    if (label === "FABRIC" || label === "SOURCE" || label === "SCHEMA" || label === "INGEST" || label === "BALANCE") {
+      return { label, tagClass: "tag-info", rowClass: "", isError: false };
+    }
+    return { label, tagClass: "tag-system", rowClass: "", isError: false };
+  }
+
+  function logConsoleDivider(title, isSuccess = false) {
+    const term = document.getElementById("terminalLog");
+    if (!term) return;
+    const div = document.createElement("div");
+    div.className = isSuccess ? "console-divider is-success" : "console-divider";
+    const span = document.createElement("span");
+    span.className = "console-divider-label";
+    span.textContent = title;
+    div.appendChild(span);
+    term.appendChild(div);
+    consolePlainLines.push(`\n--- ${title} ---`);
+    term.scrollTop = term.scrollHeight;
+  }
+
+  function logConsoleSummary(items, isError = false) {
+    const term = document.getElementById("terminalLog");
+    if (!term || !Array.isArray(items) || items.length === 0) return;
+    const card = document.createElement("div");
+    card.className = isError ? "console-summary-card is-error" : "console-summary-card";
+    const plainParts = [];
+    for (const item of items) {
+      const kv = document.createElement("div");
+      kv.className = "console-kv";
+      const lbl = document.createElement("span");
+      lbl.className = "console-kv-label";
+      lbl.textContent = item.label;
+      const val = document.createElement("span");
+      val.className = "console-kv-val";
+      val.textContent = item.value;
+      val.title = item.value;
+      kv.appendChild(lbl);
+      kv.appendChild(val);
+      card.appendChild(kv);
+      plainParts.push(`${item.label}: ${item.value}`);
+    }
+    term.appendChild(card);
+    consolePlainLines.push(`  [SUMMARY] ${plainParts.join(" | ")}`);
+    term.scrollTop = term.scrollHeight;
+  }
+
   function logToConsole(msg) {
     const term = document.getElementById("terminalLog");
     if (!term) return;
-    const line = document.createElement("div");
-    line.innerText = msg;
-    if (msg.includes("[ERROR]")) {
-      line.style.color = "var(--error)";
-      line.style.fontWeight = "600";
+    const cleaned = String(msg ?? "").trim();
+    if (!cleaned) return;
+
+    // Render >>> banner lines as clean section dividers
+    if (cleaned.startsWith(">>>")) {
+      const title = cleaned.replace(/^>>>\s*/, "").replace(/\.{3}$|…$/, "").trim();
+      const isSuccess = title.toUpperCase().includes("SUCCESS") || title.toUpperCase().includes("COMPLETED");
+      logConsoleDivider(title, isSuccess);
+      return;
+    }
+
+    let rawTag = "SYSTEM";
+    let bodyText = cleaned;
+    const tagMatch = cleaned.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (tagMatch) {
+      rawTag = tagMatch[1].trim();
+      bodyText = tagMatch[2].trim() || cleaned;
+    }
+
+    const meta = classifyConsoleEntry(rawTag, bodyText);
+    const ts = formatConsoleTimestamp();
+
+    const row = document.createElement("div");
+    row.className = meta.rowClass ? `console-row ${meta.rowClass}` : "console-row";
+
+    const tsEl = document.createElement("span");
+    tsEl.className = "console-ts";
+    tsEl.textContent = ts;
+
+    const tagEl = document.createElement("span");
+    tagEl.className = `console-tag ${meta.tagClass}`;
+    tagEl.textContent = meta.label;
+    tagEl.title = rawTag;
+
+    const msgEl = document.createElement("span");
+    msgEl.className = "console-msg";
+    msgEl.textContent = bodyText;
+
+    row.appendChild(tsEl);
+    row.appendChild(tagEl);
+    row.appendChild(msgEl);
+    term.appendChild(row);
+
+    consoleEventCount++;
+    updateConsoleCountBadge();
+    consolePlainLines.push(`[${ts}] [${meta.label}] ${bodyText}`);
+
+    if (meta.isError) {
       consoleErrorCount++;
       const badge = document.getElementById("rightTabConsoleBadge");
       if (badge) {
         badge.innerText = String(consoleErrorCount);
         badge.classList.remove("hidden");
       }
-    } else if (msg.includes("SUCCESS") || msg.includes("BALANCED")) {
-      line.style.color = "var(--success)";
-      line.style.fontWeight = "600";
-    } else if (msg.includes(">>>")) {
-      line.style.color = "var(--warning)";
-      line.style.fontWeight = "600";
-    } else {
-      line.style.color = "var(--text-secondary)";
     }
-    term.appendChild(line);
+
     term.scrollTop = term.scrollHeight;
+  }
+
+  async function copyConsoleLog() {
+    const txt = consolePlainLines.join("\n").trim();
+    const labelEl = document.getElementById("btnCopyConsoleText");
+    if (!txt) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(txt);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      if (labelEl) {
+        labelEl.innerText = "Copied";
+        setTimeout(() => { labelEl.innerText = "Copy log"; }, 1600);
+      }
+    } catch (e) {
+      console.warn("Clipboard copy failed:", e);
+    }
   }
 
   function clearConsole() {
     consoleErrorCount = 0;
+    consoleEventCount = 0;
+    consolePlainLines = [];
     const badge = document.getElementById("rightTabConsoleBadge");
     if (badge) badge.classList.add("hidden");
     const term = document.getElementById("terminalLog");
-    if (term) term.innerHTML = `<div style="color: var(--text-muted);">[System] Console cleared.</div>`;
+    if (term) term.innerHTML = "";
+    updateConsoleCountBadge();
+    logToConsole("[System] Console cleared.");
   }
 
   // =========================================================================
@@ -1649,6 +1826,7 @@
     document.getElementById("btnOpenExplorer")?.addEventListener("click", openOutputFolder);
     document.getElementById("rightTabQueue")?.addEventListener("click", () => switchRightTab("queue"));
     document.getElementById("rightTabConsole")?.addEventListener("click", () => switchRightTab("console"));
+    document.getElementById("btnCopyConsole")?.addEventListener("click", copyConsoleLog);
     document.getElementById("btnRightActionClear")?.addEventListener("click", () => {
       if (activeRightTab === "console") clearConsole();
       else clearFileQueue();
@@ -1759,6 +1937,8 @@
     // Initial state hydration
     switchSourceInputMode("upload");
     switchRightTab("queue");
+    logToConsole("[System] Workday EIB Ingest Studio initialized (v45.1 Two-Sheet).");
+    logToConsole("[Ready] Select local accounting file(s) or query Microsoft Fabric to begin.");
     setIntroStatus("Initializing secure desktop bridge…");
     await loadDefaultPaths();
     setIntroStatus("Loading Workday EIB v45.1 engine & credentials…");

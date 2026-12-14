@@ -29,10 +29,21 @@ output/
 /Import_Accounting_Journal_*.xlsx
 /Submit_Accounting_Journal_*.xlsx
 
-# Local legacy UI verification scripts, backups & audit docs
+# Reference data, templates & sample datasets (bundled inside WorkdayEIBStudio.exe via Releases)
+source/
+target/
+Spend Categories.xlsx
+spend category.xlsx
+spend category 1.xlsx
+
+# Auxiliary / legacy local files not needed in GitHub repository
+frontend/journal_data.js
+mapping_import_accounting_journal.json
+mapping_submit_accounting_journal.json
+agent.md
+test_claude_integration.py
 /test_app_playwright.py
 *.png
 !frontend/vendor/app_logo.png
 *.pdf
-target/*.pristine_backup.xlsx
 .agent/

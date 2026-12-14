@@ -30,8 +30,7 @@ jobs:
 
       - name: Run security and regression tests
         run: |
-          python -m pytest -q tests/
-          python -m unittest test_claude_integration.py -v
+          python -m pytest -v tests/
 
       - name: Audit runtime dependencies with pip-audit
         run: |

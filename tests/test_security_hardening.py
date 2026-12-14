@@ -76,6 +76,68 @@ def _make_valid_xlsx_bytes():
     return buf.getvalue()
 
 
+def _build_synthetic_v45_template(path):
+    """Create a minimal Workday v45.1 two-sheet EIB template for clean CI checkouts."""
+    wb = openpyxl.Workbook()
+    ws_hdr = wb.active
+    ws_hdr.title = run_agent.SHEET_HEADER
+    hdr_cols = {
+        2: "Header Key*",
+        3: "Add Only",
+        5: "Accounting Journal",
+        6: "Accounting Journal ID",
+        12: "Company*",
+        13: "Currency*",
+        14: "Ledger Type*",
+        16: "Accounting Date*",
+        17: "Journal Source*",
+        21: "Record Quantity",
+        22: "Journal Entry Memo",
+        23: "External Reference ID",
+        33: "Auto Complete",
+    }
+    for col_idx, name in hdr_cols.items():
+        ws_hdr.cell(row=5, column=col_idx, value=name)
+
+    ws_lines = wb.create_sheet(title=run_agent.SHEET_LINES)
+    line_cols = {
+        2: "Header Key",
+        3: "Line Key",
+        4: "Line Order",
+        5: "Line Company",
+        6: "Ledger Account",
+        7: "Account Set",
+        10: "Debit Amount",
+        11: "Credit Amount",
+        12: "Currency",
+        20: "Memo",
+        21: "External Reference ID",
+        22: "Budget Date",
+        23: "Revenue Category",
+        25: "Spend Category",
+        27: "Cost Center",
+        29: "Intercompany Affiliate",
+        31: "Balancing Worktag Affiliate",
+    }
+    for col_idx, name in line_cols.items():
+        ws_lines.cell(row=5, column=col_idx, value=name)
+
+    wb.save(str(path))
+    wb.close()
+
+
+def _build_synthetic_spend_categories(path):
+    """Create a minimal Spend Categories lookup workbook for clean CI checkouts."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Ledger Account", "Spend Category"])
+    ws.append([74900, "SC098"])
+    ws.append([74800, "SC048"])
+    ws.append([77100, "SC049"])
+    wb.save(str(path))
+    wb.close()
+
+
 @pytest.fixture
 def isolated_appdata(tmp_path, monkeypatch):
     app_dir = tmp_path / "appdata"
@@ -83,6 +145,24 @@ def isolated_appdata(tmp_path, monkeypatch):
     # Clear env secrets so tests remain deterministic
     for var in ("ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "ANTHROPIC_KEY", "FABRIC_SECRET", "WORKDAY_EIB_DISABLE_EXTERNAL_AI"):
         monkeypatch.delenv(var, raising=False)
+
+    # Support clean GitHub Actions checkouts where reference/template workbooks are excluded from Git
+    orig_find_target = run_agent.find_target_file
+    orig_find_source = run_agent.find_source_file
+    if not os.path.exists(orig_find_target("Import_Accounting_Journal_v45.1.template.xlsx")):
+        synth_tpl = tmp_path / "Import_Accounting_Journal_v45.1.template.xlsx"
+        _build_synthetic_v45_template(synth_tpl)
+        monkeypatch.setattr(run_agent, "find_target_file", lambda filename: str(synth_tpl))
+
+    if not os.path.exists(orig_find_source("Spend Categories.xlsx")):
+        synth_sc = tmp_path / "Spend Categories.xlsx"
+        _build_synthetic_spend_categories(synth_sc)
+        monkeypatch.setattr(
+            run_agent,
+            "find_source_file",
+            lambda filename: str(synth_sc) if "spend" in filename.lower() else orig_find_source(filename),
+        )
+
     return app_dir
 
 
