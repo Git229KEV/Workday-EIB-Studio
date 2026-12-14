@@ -1,12 +1,11 @@
-import os
-import sys
 import csv
-import json
-import time
-import struct
-import tempfile
 import datetime
 from decimal import Decimal
+import json
+import os
+import re
+import struct
+import time
 
 try:
     import pyodbc
@@ -18,9 +17,30 @@ try:
 except ImportError:
     msal = None
 
+try:
+    from msal_extensions import FilePersistenceWithDataProtection, PersistedTokenCache
+except ImportError:
+    FilePersistenceWithDataProtection = None
+    PersistedTokenCache = None
 
-CONFIG_FILE = os.path.join(os.path.abspath("."), "fabric_config.json")
-TOKEN_CACHE_FILE = os.path.join(os.path.abspath("."), "fabric_token_cache.bin")
+try:
+    import keyring
+    from keyring.errors import PasswordDeleteError
+except ImportError:
+    keyring = None
+    PasswordDeleteError = Exception
+
+from security_utils import (
+    CredentialStoreError,
+    KEYRING_SERVICE,
+    UserValidationError,
+    create_private_staged_file,
+    get_secure_subdir,
+    get_security_logger,
+    neutralize_formula_cell,
+    restrict_path_acl,
+    safe_error,
+)
 
 # Official Microsoft first-party public client ID (same as Azure CLI / azure-identity InteractiveBrowserCredential)
 FABRIC_PUBLIC_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"
@@ -38,6 +58,8 @@ SUPPORTED_AUTH_MODES = [
     ("ActiveDirectoryServicePrincipal", "Microsoft Entra ID — Service Principal (Client ID + Secret)"),
     ("SqlPassword", "SQL Authentication (Username + Password)"),
 ]
+_VALID_AUTH_MODE_IDS = frozenset(m[0] for m in SUPPORTED_AUTH_MODES)
+_CONN_STR_UNSAFE_RE = re.compile(r"[;\r\n\x00{}]")
 
 DEFAULT_COMPANIES = [
     {"company_key": 1, "company_code": "01", "label": "LE01 (CompanyKey 1 / Code 01)"},
@@ -51,6 +73,7 @@ DEFAULT_COMPANIES = [
 ]
 
 # Exact T-SQL query located in Microsoft Fabric > OneView-Prod > wh_oneview
+# Uses strict parameter placeholders (?) — never concatenate user inputs into SQL (Section 4.3)
 FABRIC_GL_QUERY_SQL = """
 SET NOCOUNT ON;
 
@@ -382,18 +405,88 @@ ORDER BY
     [ROW_ID];
 """
 
+logger = get_security_logger("fabric_connector")
+
+
+def _get_config_file_path() -> str:
+    return os.path.join(get_secure_subdir("config"), "fabric_config.json")
+
+
+def _get_dpapi_token_cache_path() -> str:
+    return os.path.join(get_secure_subdir("cache"), "fabric_msal_cache.dpapi")
+
+
+def _get_legacy_plaintext_cache_path() -> str:
+    return os.path.join(os.path.abspath("."), "fabric_token_cache.bin")
+
+
+def _get_legacy_config_path() -> str:
+    return os.path.join(os.path.abspath("."), "fabric_config.json")
+
+
+def _secret_account_name(auth_mode: str) -> str:
+    safe_mode = re.sub(r"[^a-zA-Z0-9_]", "", (auth_mode or DEFAULT_AUTH_MODE).lower())
+    return f"fabric_secret_{safe_mode}"
+
+
+def _require_keyring():
+    if keyring is None:
+        raise CredentialStoreError(
+            "Windows Credential Manager backend ('keyring') is not installed. "
+            "Plaintext credential storage is disabled."
+        )
+    return keyring
+
+
+def save_fabric_secret(auth_mode: str, secret: str) -> None:
+    kr = _require_keyring()
+    account = _secret_account_name(auth_mode)
+    try:
+        kr.set_password(KEYRING_SERVICE, account, secret)
+    except Exception as exc:
+        logger.error("event=fabric_secret_save_failed auth_mode=%s exc_type=%s", auth_mode, type(exc).__name__)
+        raise CredentialStoreError(
+            "Unable to save Fabric secret in Windows Credential Manager. Plaintext fallback is disabled."
+        ) from exc
+
+
+def load_fabric_secret(auth_mode: str) -> str | None:
+    if keyring is None:
+        return None
+    account = _secret_account_name(auth_mode)
+    try:
+        val = keyring.get_password(KEYRING_SERVICE, account)
+        return val.strip() if isinstance(val, str) and val.strip() else None
+    except Exception as exc:
+        logger.error("event=fabric_secret_load_failed auth_mode=%s exc_type=%s", auth_mode, type(exc).__name__)
+        return None
+
+
+def delete_fabric_secret(auth_mode: str) -> None:
+    if keyring is None:
+        return
+    account = _secret_account_name(auth_mode)
+    try:
+        keyring.delete_password(KEYRING_SERVICE, account)
+    except PasswordDeleteError:
+        pass
+    except Exception as exc:
+        logger.error("event=fabric_secret_delete_failed auth_mode=%s exc_type=%s", auth_mode, type(exc).__name__)
+
 
 def _serialize_cell(val):
-    """Converts SQL driver values (Decimal, date, datetime, None) to clean CSV strings."""
+    """Converts SQL driver values to clean CSV strings with formula-injection neutralization (4.1)."""
     if val is None:
         return ""
     if isinstance(val, Decimal):
         return format(val, "f")
+    if isinstance(val, (int, float)):
+        return str(val)
     if isinstance(val, datetime.datetime):
         return val.strftime("%Y-%m-%d")
     if isinstance(val, datetime.date):
         return val.strftime("%Y-%m-%d")
-    return str(val)
+    return neutralize_formula_cell(str(val), preserve_numeric=True)
 
 
 def detect_odbc_driver():
@@ -416,98 +509,240 @@ def detect_odbc_driver():
     return (installed[0] if installed else None), installed
 
 
+def _validate_conn_field(name: str, value: str, allow_empty: bool = False) -> str:
+    cleaned = str(value or "").strip()
+    if not cleaned:
+        if allow_empty:
+            return ""
+        raise UserValidationError(f"Fabric {name} is required.")
+    if _CONN_STR_UNSAFE_RE.search(cleaned):
+        raise UserValidationError(f"Fabric {name} contains disallowed characters.")
+    return cleaned
+
+
 class FabricConnector:
-    """Manages local config & parameterized T-SQL queries against Microsoft Fabric Warehouse."""
+    """Manages hardened Fabric config, DPAPI MSAL cache, and parameterized T-SQL queries."""
 
     def __init__(self):
+        self._config_path = _get_config_file_path()
+        self._cache_path = _get_dpapi_token_cache_path()
+        self._migration_notice = None
         self._config = self._load_config()
-        self._token_cache = self._load_token_cache()
+        self._migrate_legacy_files()
+        self._persistence = None
+        self._token_cache = None
 
-    def _load_token_cache(self):
+    def _build_protected_token_cache(self):
+        """
+        F-03: Builds a Windows DPAPI-protected MSAL persistent token cache via msal-extensions.
+        Fails closed if DPAPI persistence cannot be initialized (never falls back to plaintext files).
+        """
         if msal is None:
-            return None
-        cache = msal.SerializableTokenCache()
-        if os.path.exists(TOKEN_CACHE_FILE):
-            try:
-                with open(TOKEN_CACHE_FILE, "r", encoding="utf-8") as f:
-                    cache.deserialize(f.read())
-            except Exception:
-                pass
-        return cache
-
-    def _save_token_cache(self):
-        if self._token_cache is not None and self._token_cache.has_state_changed:
-            try:
-                with open(TOKEN_CACHE_FILE, "w", encoding="utf-8") as f:
-                    f.write(self._token_cache.serialize())
-            except Exception:
-                pass
+            raise CredentialStoreError("MSAL package is not installed.")
+        if FilePersistenceWithDataProtection is None or PersistedTokenCache is None:
+            raise CredentialStoreError(
+                "MSAL Extensions DPAPI persistence ('msal-extensions') is not available. "
+                "Unencrypted token-cache storage is disabled."
+            )
+        try:
+            cache_dir = os.path.dirname(self._cache_path)
+            os.makedirs(cache_dir, exist_ok=True)
+            restrict_path_acl(cache_dir, is_dir=True)
+            persistence = FilePersistenceWithDataProtection(self._cache_path)
+            token_cache = PersistedTokenCache(persistence)
+            if os.path.exists(self._cache_path):
+                restrict_path_acl(self._cache_path, is_dir=False)
+            self._persistence = persistence
+            self._token_cache = token_cache
+            return token_cache
+        except Exception as exc:
+            logger.error("event=dpapi_token_cache_init_failed exc_type=%s", type(exc).__name__)
+            raise CredentialStoreError(
+                "Unable to initialize Windows DPAPI-protected MSAL token cache. "
+                "Plaintext token storage is disabled."
+            ) from exc
 
     def _clear_token_cache(self):
-        if msal is not None:
-            self._token_cache = msal.SerializableTokenCache()
-        if os.path.exists(TOKEN_CACHE_FILE):
-            try:
-                os.remove(TOKEN_CACHE_FILE)
-            except Exception:
-                pass
+        """Removes the DPAPI-protected token cache on logout or account change."""
+        self._token_cache = None
+        self._persistence = None
+        for path in (self._cache_path, f"{self._cache_path}.lockfile", _get_legacy_plaintext_cache_path()):
+            if os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
-    def _load_config(self):
+    def _load_config(self) -> dict:
         cfg = {
-            "workspace": os.environ.get("FABRIC_WORKSPACE", DEFAULT_WORKSPACE),
-            "database": os.environ.get("FABRIC_DATABASE", DEFAULT_DATABASE),
+            "workspace": os.environ.get("FABRIC_WORKSPACE", DEFAULT_WORKSPACE).strip() or DEFAULT_WORKSPACE,
+            "database": os.environ.get("FABRIC_DATABASE", DEFAULT_DATABASE).strip() or DEFAULT_DATABASE,
             "server": os.environ.get("FABRIC_SQL_ENDPOINT", "").strip(),
-            "auth_mode": os.environ.get("FABRIC_AUTH_MODE", DEFAULT_AUTH_MODE),
+            "auth_mode": os.environ.get("FABRIC_AUTH_MODE", DEFAULT_AUTH_MODE).strip() or DEFAULT_AUTH_MODE,
             "username": os.environ.get("FABRIC_USERNAME", "").strip(),
-            "secret": os.environ.get("FABRIC_SECRET", "").strip(),
         }
-        if os.path.exists(CONFIG_FILE):
+        if cfg["auth_mode"] not in _VALID_AUTH_MODE_IDS:
+            cfg["auth_mode"] = DEFAULT_AUTH_MODE
+
+        if os.path.isfile(self._config_path):
             try:
-                with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                with open(self._config_path, "r", encoding="utf-8") as f:
                     saved = json.load(f)
-                for k in ("workspace", "database", "server", "auth_mode", "username", "secret"):
-                    if saved.get(k) is not None and str(saved.get(k)).strip() != "":
-                        cfg[k] = str(saved[k]).strip()
+                if isinstance(saved, dict):
+                    for k in ("workspace", "database", "server", "auth_mode", "username"):
+                        if saved.get(k) is not None and str(saved.get(k)).strip() != "":
+                            cfg[k] = str(saved[k]).strip()
+                    if cfg["auth_mode"] not in _VALID_AUTH_MODE_IDS:
+                        cfg["auth_mode"] = DEFAULT_AUTH_MODE
             except Exception:
                 pass
         return cfg
 
+    def _persist_non_secret_config(self) -> None:
+        safe_payload = {
+            "workspace": self._config.get("workspace", DEFAULT_WORKSPACE),
+            "database": self._config.get("database", DEFAULT_DATABASE),
+            "server": self._config.get("server", ""),
+            "auth_mode": self._config.get("auth_mode", DEFAULT_AUTH_MODE),
+            "username": self._config.get("username", ""),
+            "credential_ref": f"keyring:{KEYRING_SERVICE}/{_secret_account_name(self._config.get('auth_mode', DEFAULT_AUTH_MODE))}",
+        }
+        os.makedirs(os.path.dirname(self._config_path), exist_ok=True)
+        with open(self._config_path, "w", encoding="utf-8") as f:
+            json.dump(safe_payload, f, indent=2)
+        restrict_path_acl(self._config_path, is_dir=False)
+
+    def _migrate_legacy_files(self) -> None:
+        # 1. Remove legacy plaintext fabric_token_cache.bin (F-03)
+        legacy_cache = _get_legacy_plaintext_cache_path()
+        if os.path.isfile(legacy_cache):
+            try:
+                os.remove(legacy_cache)
+                logger.info("event=removed_legacy_plaintext_token_cache")
+            except OSError:
+                logger.warning("event=failed_removing_legacy_plaintext_token_cache")
+
+        # 2. Migrate legacy fabric_config.json (F-02): move any secret to Credential Manager, strip from JSON
+        for cand in (_get_legacy_config_path(), self._config_path):
+            if not os.path.isfile(cand):
+                continue
+            try:
+                with open(cand, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+            except Exception:
+                continue
+            if not isinstance(saved, dict):
+                continue
+
+            migrated_fields = False
+            legacy_auth_mode = str(saved.get("auth_mode") or "").strip()
+            if legacy_auth_mode in _VALID_AUTH_MODE_IDS:
+                self._config["auth_mode"] = legacy_auth_mode
+                migrated_fields = True
+            for k in ("workspace", "database", "server", "username"):
+                if not self._config.get(k) and saved.get(k) is not None and str(saved.get(k)).strip():
+                    self._config[k] = str(saved[k]).strip()
+                    migrated_fields = True
+
+            legacy_secret = str(saved.get("secret", "") or "").strip()
+            if "secret" in saved:
+                if legacy_secret:
+                    try:
+                        target_auth = legacy_auth_mode if legacy_auth_mode in _VALID_AUTH_MODE_IDS else self._config.get("auth_mode", DEFAULT_AUTH_MODE)
+                        save_fabric_secret(target_auth, legacy_secret)
+                        saved.pop("secret", None)
+                        saved["credential_ref"] = f"keyring:{KEYRING_SERVICE}/{_secret_account_name(target_auth)}"
+                        with open(cand, "w", encoding="utf-8") as f:
+                            json.dump(saved, f, indent=2)
+                        self._persist_non_secret_config()
+                        self._migration_notice = "Migrated Fabric secret to Windows Credential Manager."
+                        logger.info("event=fabric_secret_migrated_to_keyring")
+                    except Exception as exc:
+                        self._migration_notice = (
+                            "Failed to migrate legacy Fabric secret into Windows Credential Manager. "
+                            "Please remove fabric_config.json and re-enter credentials."
+                        )
+                        logger.error("event=fabric_secret_migration_failed exc_type=%s", type(exc).__name__)
+                else:
+                    saved.pop("secret", None)
+                    try:
+                        with open(cand, "w", encoding="utf-8") as f:
+                            json.dump(saved, f, indent=2)
+                    except OSError:
+                        pass
+            elif migrated_fields and not os.path.isfile(self._config_path):
+                try:
+                    self._persist_non_secret_config()
+                except OSError:
+                    pass
+
+    def _has_secret(self) -> bool:
+        auth_mode = self._config.get("auth_mode", DEFAULT_AUTH_MODE)
+        if load_fabric_secret(auth_mode):
+            return True
+        return bool(os.environ.get("FABRIC_SECRET", "").strip())
+
+    def _resolve_secret_for_connection(self, auth_mode: str) -> str:
+        """Reads secret from Windows Credential Manager only when needed for connection construction."""
+        sec = load_fabric_secret(auth_mode)
+        if sec:
+            return sec
+        env_sec = os.environ.get("FABRIC_SECRET", "").strip()
+        return env_sec
+
     def save_config(self, server=None, database=None, workspace=None, auth_mode=None, username=None, secret=None):
-        """Persists Microsoft Fabric connection settings locally in fabric_config.json (gitignored)."""
+        """
+        Persists non-secret Fabric connection settings in restricted JSON and stores
+        any secret/password ONLY in Windows Credential Manager (never plaintext JSON).
+        """
         if server is not None:
             clean_srv = str(server).strip()
-            # Strip accidental tcp: prefix or trailing comma/port whitespace
             if clean_srv.lower().startswith("tcp:"):
                 clean_srv = clean_srv[4:].strip()
-            self._config["server"] = clean_srv
+            self._config["server"] = _validate_conn_field("server", clean_srv, allow_empty=True)
         if database is not None and str(database).strip():
-            self._config["database"] = str(database).strip()
+            self._config["database"] = _validate_conn_field("database", database)
         if workspace is not None and str(workspace).strip():
-            self._config["workspace"] = str(workspace).strip()
+            self._config["workspace"] = _validate_conn_field("workspace", workspace)
         if auth_mode is not None and str(auth_mode).strip():
-            self._config["auth_mode"] = str(auth_mode).strip()
+            am = str(auth_mode).strip()
+            if am not in _VALID_AUTH_MODE_IDS:
+                raise UserValidationError("Unsupported Fabric authentication mode.")
+            if am != self._config.get("auth_mode"):
+                self._clear_token_cache()
+            self._config["auth_mode"] = am
         if username is not None:
-            new_user = str(username).strip()
+            new_user = _validate_conn_field("username", username, allow_empty=True)
             if new_user != self._config.get("username", ""):
                 self._clear_token_cache()
             self._config["username"] = new_user
+
+        active_auth = self._config.get("auth_mode", DEFAULT_AUTH_MODE)
         if secret is not None:
-            # Keep existing secret if caller passes empty placeholder when unchanged
-            if str(secret).strip() != "__UNCHANGED__":
-                self._config["secret"] = str(secret).strip()
+            sec_str = str(secret).strip()
+            if sec_str != "__UNCHANGED__":
+                if sec_str == "":
+                    delete_fabric_secret(active_auth)
+                else:
+                    if "\x00" in sec_str or "\r" in sec_str or "\n" in sec_str:
+                        raise UserValidationError("Fabric secret contains invalid control characters.")
+                    save_fabric_secret(active_auth, sec_str)
 
-        try:
-            with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-                json.dump(self._config, f, indent=2)
-            return True
-        except Exception as e:
-            print(f"[FabricConnector] Failed to save config: {e}")
-            return False
+        self._persist_non_secret_config()
+        logger.info("event=fabric_config_saved auth_mode=%s", active_auth)
+        return True
 
-    def get_status(self):
+    def logout(self) -> bool:
+        """Clears persisted DPAPI MSAL token cache and deletes stored Fabric credentials."""
+        self._clear_token_cache()
+        for mode_id, _ in SUPPORTED_AUTH_MODES:
+            delete_fabric_secret(mode_id)
+        logger.info("event=fabric_logout_completed")
+        return True
+
+    def get_status(self) -> dict:
         driver, installed = detect_odbc_driver()
         srv = self._config.get("server", "")
-        has_secret = bool(self._config.get("secret"))
         return {
             "pyodbc_installed": pyodbc is not None,
             "odbc_driver": driver,
@@ -518,20 +753,21 @@ class FabricConnector:
             "server": srv,
             "auth_mode": self._config.get("auth_mode", DEFAULT_AUTH_MODE),
             "username": self._config.get("username", ""),
-            "has_secret": has_secret,
+            "has_secret": self._has_secret(),
+            "storage_backend": "Windows Credential Manager + DPAPI Token Cache",
             "default_companies": DEFAULT_COMPANIES,
             "auth_modes": [{"id": m[0], "label": m[1]} for m in SUPPORTED_AUTH_MODES],
-            "config_file": CONFIG_FILE,
+            "migration_notice": self._migration_notice,
         }
 
     def _acquire_interactive_token(self, force_refresh=False):
-        """Acquires an Entra ID access token for Fabric SQL via system browser SSO (avoids ODBC FA004 0x534)."""
+        """Acquires an Entra ID access token using DPAPI-protected MSAL Extensions cache."""
         if msal is None:
             return None
         if force_refresh:
             self._clear_token_cache()
         if self._token_cache is None:
-            self._token_cache = self._load_token_cache()
+            self._token_cache = self._build_protected_token_cache()
 
         app = msal.PublicClientApplication(
             client_id=FABRIC_PUBLIC_CLIENT_ID,
@@ -554,11 +790,12 @@ class FabricConnector:
                 timeout=120,
             )
 
-        self._save_token_cache()
+        if os.path.exists(self._cache_path):
+            restrict_path_acl(self._cache_path, is_dir=False)
 
         if not result or "access_token" not in result:
-            err = (result or {}).get("error_description") or (result or {}).get("error") or "Interactive Microsoft sign-in was cancelled or failed."
-            raise RuntimeError(f"Microsoft Entra ID sign-in failed: {err}")
+            logger.error("event=msal_token_acquire_failed error=%s", (result or {}).get("error", "unknown"))
+            raise RuntimeError("Microsoft Entra ID sign-in was cancelled or failed.")
 
         return result["access_token"]
 
@@ -568,35 +805,30 @@ class FabricConnector:
 
     def _build_base_connection_string(self, timeout=30):
         if pyodbc is None:
-            raise RuntimeError("Python package 'pyodbc' is not installed. Run: pip install pyodbc")
+            raise UserValidationError("Microsoft SQL ODBC driver support ('pyodbc') is not installed.")
         driver, _ = detect_odbc_driver()
         if not driver:
-            raise RuntimeError(
-                "Microsoft ODBC Driver 18 (or 17) for SQL Server was not found on this PC. "
-                "Please install 'ODBC Driver 18 for SQL Server'."
+            raise UserValidationError(
+                "Microsoft ODBC Driver 18 (or 17) for SQL Server was not found on this PC."
             )
-        server = (self._config.get("server") or "").strip()
-        if not server:
-            raise ValueError(
-                "Fabric SQL Analytics Endpoint is not configured. Open Microsoft Fabric > "
-                "OneView-Prod > wh_oneview > Settings > SQL connection string and paste it in Fabric Settings."
-            )
-        database = (self._config.get("database") or DEFAULT_DATABASE).strip()
+        server = _validate_conn_field("server", self._config.get("server", ""))
+        database = _validate_conn_field("database", self._config.get("database") or DEFAULT_DATABASE)
         return ";".join([
             f"DRIVER={{{driver}}}",
             f"SERVER={server}",
             f"DATABASE={database}",
             "Encrypt=yes",
             "TrustServerCertificate=no",
-            f"Connection Timeout={timeout}",
+            f"Connection Timeout={int(timeout)}",
         ])
 
     def _build_connection_string(self):
         base_str = self._build_base_connection_string(timeout=30)
         auth_mode = (self._config.get("auth_mode") or DEFAULT_AUTH_MODE).strip()
-        username = (self._config.get("username") or "").strip()
-        secret = (self._config.get("secret") or "").strip()
+        if auth_mode not in _VALID_AUTH_MODE_IDS:
+            raise UserValidationError("Unsupported Fabric authentication mode.")
 
+        username = _validate_conn_field("username", self._config.get("username", ""), allow_empty=True)
         parts = [base_str]
         if auth_mode == "ActiveDirectoryInteractive":
             parts.append("Authentication=ActiveDirectoryInteractive")
@@ -605,27 +837,23 @@ class FabricConnector:
         elif auth_mode == "ActiveDirectoryIntegrated":
             parts.append("Authentication=ActiveDirectoryIntegrated")
         elif auth_mode == "ActiveDirectoryServicePrincipal":
+            secret = self._resolve_secret_for_connection(auth_mode)
             if not username or not secret:
-                raise ValueError("Service Principal authentication requires both Client ID (Username) and Client Secret.")
+                raise UserValidationError("Service Principal authentication requires both Client ID and Client Secret.")
             parts.append("Authentication=ActiveDirectoryServicePrincipal")
             parts.append(f"UID={username}")
-            parts.append(f"PWD={secret}")
+            parts.append(f"PWD={{{secret.replace('}', '}}')}}}")
         elif auth_mode == "SqlPassword":
+            secret = self._resolve_secret_for_connection(auth_mode)
             if not username or not secret:
-                raise ValueError("SQL Authentication requires both Username and Password.")
+                raise UserValidationError("SQL Authentication requires both Username and Password.")
             parts.append(f"UID={username}")
-            parts.append(f"PWD={secret}")
-        else:
-            parts.append(f"Authentication={auth_mode}")
-            if username:
-                parts.append(f"UID={username}")
+            parts.append(f"PWD={{{secret.replace('}', '}}')}}}")
 
         return ";".join(parts)
 
     def _connect(self, timeout=30):
         auth_mode = (self._config.get("auth_mode") or DEFAULT_AUTH_MODE).strip()
-        # Use MSAL system-browser OAuth2 token + SQL_COPT_SS_ACCESS_TOKEN for Entra Interactive SSO
-        # This avoids ODBC Driver 18 FA004 (0x534 state 11) failures in desktop/WebView worker threads.
         if auth_mode == "ActiveDirectoryInteractive" and msal is not None:
             base_conn_str = self._build_base_connection_string(timeout=timeout)
             access_token = self._acquire_interactive_token(force_refresh=False)
@@ -637,7 +865,6 @@ class FabricConnector:
                     timeout=timeout,
                 )
             except Exception as first_err:
-                # If cached token was rejected/expired, retry once with fresh interactive browser sign-in
                 err_txt = str(first_err).lower()
                 if any(k in err_txt for k in ("token", "expired", "login failed", "fa004", "18456")):
                     access_token = self._acquire_interactive_token(force_refresh=True)
@@ -653,7 +880,7 @@ class FabricConnector:
         return pyodbc.connect(conn_str, timeout=timeout)
 
     def test_connection(self):
-        """Tests live connectivity to Microsoft Fabric warehouse (wh_oneview)."""
+        """Tests live connectivity to Microsoft Fabric warehouse (returns generic safe errors)."""
         start_t = time.time()
         try:
             with self._connect(timeout=30) as conn:
@@ -661,17 +888,19 @@ class FabricConnector:
                 cur.execute("SELECT DB_NAME() AS CurrentDB, SYSTEM_USER AS LoginUser")
                 row = cur.fetchone()
                 db_name = row[0] if row else self._config.get("database")
-                login_user = row[1] if row and len(row) > 1 else ""
                 elapsed = round(time.time() - start_t, 2)
                 return {
                     "success": True,
                     "database": str(db_name),
-                    "user": str(login_user),
                     "elapsed_seconds": elapsed,
                     "message": f"Connected to {db_name} ({elapsed}s)",
                 }
         except Exception as e:
-            return {"success": False, "error": str(e)}
+            return safe_error(
+                "fabric_test_connection",
+                e,
+                "Unable to connect to Microsoft Fabric. Verify your endpoint, authentication, and network.",
+            )
 
     def fetch_companies(self):
         """Fetches live CompanyKey & CompanyCode list from [gold].[DimCompany] in Fabric."""
@@ -695,34 +924,49 @@ class FabricConnector:
                     return {"success": True, "companies": DEFAULT_COMPANIES, "live": False}
                 return {"success": True, "companies": companies, "live": True}
         except Exception as e:
-            return {"success": False, "error": str(e), "companies": DEFAULT_COMPANIES}
+            err = safe_error(
+                "fabric_fetch_companies",
+                e,
+                "Unable to load company list from Microsoft Fabric. Check connection settings.",
+            )
+            return {**err, "companies": DEFAULT_COMPANIES}
 
     def execute_journal_query(self, company_key, company_code, from_year, from_period, to_year=None, to_period=None):
-        """Executes the parameterized OneView-Prod wh_oneview GL query and stages the result as a CSV."""
+        """
+        Executes the parameterized OneView-Prod wh_oneview GL query and stages the result
+        into a per-user ACL-restricted private file with a random server-side name (F-08).
+        """
         try:
             c_key = int(company_key)
         except (TypeError, ValueError):
-            raise ValueError(f"Invalid CompanyKey: {company_key}")
+            raise UserValidationError("Invalid CompanyKey.")
+        if c_key < 1 or c_key > 999999:
+            raise UserValidationError("CompanyKey is out of allowed range.")
 
         c_code = str(company_code).strip()
         if c_code.upper().startswith("LE"):
             c_code = c_code[2:]
-        if not c_code.isdigit():
-            raise ValueError(f"Invalid CompanyCode: {company_code}")
-        c_code = c_code.zfill(2)[:2]
+        if not c_code.isdigit() or len(c_code) > 2:
+            raise UserValidationError("Invalid CompanyCode.")
+        c_code = c_code.zfill(2)
 
-        fy_from = int(from_year)
-        fp_from = int(from_period)
-        fy_to = int(to_year) if to_year not in (None, "") else fy_from
-        fp_to = int(to_period) if to_period not in (None, "") else fp_from
+        try:
+            fy_from = int(from_year)
+            fp_from = int(from_period)
+            fy_to = int(to_year) if to_year not in (None, "") else fy_from
+            fp_to = int(to_period) if to_period not in (None, "") else fp_from
+        except (TypeError, ValueError):
+            raise UserValidationError("Invalid fiscal year or period.")
 
+        if not (2000 <= fy_from <= 2100) or not (2000 <= fy_to <= 2100):
+            raise UserValidationError("Fiscal year is out of valid range.")
         if not (1 <= fp_from <= 12) or not (1 <= fp_to <= 12):
-            raise ValueError("Fiscal period must be between 01 and 12.")
+            raise UserValidationError("Fiscal period must be between 01 and 12.")
 
         from_fyp = fy_from * 100 + fp_from
         to_fyp = fy_to * 100 + fp_to
         if from_fyp > to_fyp:
-            raise ValueError(f"From Period ({from_fyp}) cannot be later than To Period ({to_fyp}).")
+            raise UserValidationError(f"From Period ({from_fyp}) cannot be later than To Period ({to_fyp}).")
 
         start_t = time.time()
         with self._connect(timeout=60) as conn:
@@ -733,7 +977,7 @@ class FabricConnector:
                 pass
 
             if cur.description is None:
-                raise RuntimeError("Query executed successfully but returned no result set.")
+                raise RuntimeError("Query returned no result set.")
 
             columns = [col[0] for col in cur.description]
             rows = cur.fetchall()
@@ -744,45 +988,48 @@ class FabricConnector:
             return {
                 "success": False,
                 "error": (
-                    f"No accounting journal records found in {self._config.get('database', DEFAULT_DATABASE)} "
-                    f"for LE{c_code} (CompanyKey={c_key}) in FiscalYearPeriod {from_fyp}–{to_fyp}."
+                    f"No accounting journal records found for LE{c_code} "
+                    f"in FiscalYearPeriod {from_fyp}–{to_fyp}."
                 ),
                 "total_rows": 0,
                 "elapsed_seconds": elapsed,
             }
-
-        # Stage queried rows into a clean local CSV file so the exact ETL/Claude pipeline can ingest it
-        stage_dir = os.path.join(tempfile.gettempdir(), "WorkdayEIBStudio_Fabric")
-        os.makedirs(stage_dir, exist_ok=True)
 
         if from_fyp == to_fyp:
             period_tag = f"{fy_from}P{fp_from:02d}"
         else:
             period_tag = f"{fy_from}P{fp_from:02d}_to_{fy_to}P{fp_to:02d}"
 
-        filename = f"Fabric_Accounting_Journal_LE{c_code}_{period_tag}.csv"
-        staged_path = os.path.join(stage_dir, filename)
+        display_filename = f"Fabric_Accounting_Journal_LE{c_code}_{period_tag}.csv"
+        staged_path = create_private_staged_file("fabric_staging", ".csv")
 
         header_key_idx = columns.index("HeaderKey") if "HeaderKey" in columns else (
             columns.index("JournalKey") if "JournalKey" in columns else 0
         )
         unique_journals = set()
 
-        with open(staged_path, "w", encoding="utf-8", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow(columns)
-            for row in rows:
-                serialized = [_serialize_cell(v) for v in row]
-                writer.writerow(serialized)
-                if header_key_idx < len(serialized) and serialized[header_key_idx]:
-                    unique_journals.add(serialized[header_key_idx])
+        try:
+            with open(staged_path, "w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(columns)
+                for row in rows:
+                    serialized = [_serialize_cell(v) for v in row]
+                    writer.writerow(serialized)
+                    if header_key_idx < len(serialized) and serialized[header_key_idx]:
+                        unique_journals.add(serialized[header_key_idx])
+        except Exception:
+            try:
+                os.remove(staged_path)
+            except OSError:
+                pass
+            raise
 
         suggested_output = f"Import_Accounting_Journal_LE{c_code}_{period_tag}"
 
         return {
             "success": True,
             "filepath": staged_path,
-            "filename": filename,
+            "filename": display_filename,
             "size": os.path.getsize(staged_path),
             "format": "FABRIC-SQL",
             "total_rows": len(rows),
@@ -801,6 +1048,7 @@ class FabricConnector:
         }
 
 
+# Singleton accessor
 _fabric_instance = None
 
 

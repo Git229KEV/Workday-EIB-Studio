@@ -1,0 +1,6 @@
+# Development, testing, security auditing, and packaging dependencies (pinned exact versions — F-09)
+-r requirements.txt
+pip-audit==2.10.1
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pytest==9.2.0

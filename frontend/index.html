@@ -3,46 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <title>Workday Accounting Journal EIB Ingest Studio — Enterprise Desktop</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'Segoe UI Variable', 'Segoe UI', '-apple-system', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'Consolas', 'monospace'],
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="vendor/tailwind-local.css" />
   <style>
     :root {
-      /* Surfaces: three clear depth levels */
       --bg-app:        #0B0F14;
       --bg-card:       #121820;
       --bg-input:      #0E131A;
       --border:        #243040;
       --border-focus:  #34D399;
 
-      /* Text */
       --text-primary:   #F1F5F9;
       --text-secondary: #A8B3C2;
       --text-muted:     #7C8899;
 
-      /* Accent */
       --accent:         #10B981;
       --accent-hover:   #34D399;
       --accent-press:   #059669;
       --accent-subtle:  rgba(16,185,129,0.12);
 
-      /* Status */
       --success:       #34D399;
       --warning:       #FBBF24;
       --error:         #F87171;
@@ -50,19 +30,14 @@
       --disabled-text: #5B6778;
     }
 
-    * {
-      box-sizing: border-box;
-    }
-
     html, body {
       background-color: var(--bg-app);
       color: var(--text-primary);
-      font-family: 'Inter', 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+      font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
       font-size: 13px;
       line-height: 1.45;
     }
 
-    /* Keyboard accessibility focus rings */
     button:focus-visible,
     input:focus-visible,
     select:focus-visible,
@@ -71,13 +46,11 @@
       outline-offset: 2px;
     }
 
-    /* Native desktop scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: var(--bg-app); }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #334257; }
 
-    /* Surfaces */
     .surface-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border);
@@ -92,190 +65,81 @@
       border-radius: 8px;
       transition: border-color 150ms ease, background-color 150ms ease;
     }
-    .surface-input::placeholder {
-      color: var(--text-muted);
-    }
-    .surface-input:focus {
-      border-color: var(--border-focus);
-      outline: none;
-    }
+    .surface-input::placeholder { color: var(--text-muted); }
+    .surface-input:focus { border-color: var(--border-focus); outline: none; }
 
-    /* Typography helpers */
-    .section-title {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text-primary);
-      letter-spacing: -0.01em;
-    }
-    .field-label {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-secondary);
-    }
-    .sublabel {
-      font-size: 13px;
-      color: var(--text-secondary);
-    }
+    .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
+    .field-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
     .badge-pill {
-      font-size: 12px;
-      font-weight: 500;
-      padding: 2px 8px;
-      border-radius: 9999px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+      font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 9999px;
+      display: inline-flex; align-items: center; gap: 6px;
     }
-    .mono {
-      font-family: 'JetBrains Mono', 'Consolas', monospace;
-    }
+    .mono { font-family: 'Cascadia Code', 'Consolas', monospace; }
 
-    /* Button Hierarchy — ONLY ONE solid green primary button per screen */
     .btn-primary {
-      background-color: var(--accent);
-      color: #04130D;
-      font-weight: 600;
-      font-size: 13px;
-      border: 1px solid transparent;
-      border-radius: 8px;
-      box-shadow: 0 0 0 4px var(--accent-subtle);
-      transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
-      cursor: pointer;
+      background-color: var(--accent); color: #04130D; font-weight: 600; font-size: 13px;
+      border: 1px solid transparent; border-radius: 8px; box-shadow: 0 0 0 4px var(--accent-subtle);
+      transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease; cursor: pointer;
     }
-    .btn-primary:hover:not(:disabled) {
-      background-color: var(--accent-hover);
-    }
-    .btn-primary:active:not(:disabled) {
-      background-color: var(--accent-press);
-      transform: translateY(1px);
-    }
-    .btn-primary:disabled,
-    .btn-primary.is-disabled {
-      background-color: var(--disabled-bg);
-      color: var(--disabled-text);
-      box-shadow: none;
-      cursor: not-allowed;
-      transform: none;
+    .btn-primary:hover:not(:disabled) { background-color: var(--accent-hover); }
+    .btn-primary:active:not(:disabled) { background-color: var(--accent-press); transform: translateY(1px); }
+    .btn-primary:disabled, .btn-primary.is-disabled {
+      background-color: var(--disabled-bg); color: var(--disabled-text); box-shadow: none; cursor: not-allowed; transform: none;
     }
 
     .btn-secondary {
-      background-color: transparent;
-      color: var(--text-primary);
-      border: 1px solid var(--border);
-      font-weight: 500;
-      font-size: 13px;
-      border-radius: 8px;
-      transition: background-color 150ms ease, border-color 150ms ease;
-      cursor: pointer;
+      background-color: transparent; color: var(--text-primary); border: 1px solid var(--border);
+      font-weight: 500; font-size: 13px; border-radius: 8px;
+      transition: background-color 150ms ease, border-color 150ms ease; cursor: pointer;
     }
-    .btn-secondary:hover:not(:disabled) {
-      background-color: rgba(241, 245, 249, 0.05);
-      border-color: #36475e;
-    }
-    .btn-secondary:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+    .btn-secondary:hover:not(:disabled) { background-color: rgba(241, 245, 249, 0.05); border-color: #36475e; }
+    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-tertiary {
-      background-color: transparent;
-      color: var(--text-secondary);
-      border: none;
-      font-weight: 500;
-      font-size: 13px;
-      border-radius: 6px;
-      padding: 4px 8px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: color 150ms ease, background-color 150ms ease;
-      cursor: pointer;
+      background-color: transparent; color: var(--text-secondary); border: none;
+      font-weight: 500; font-size: 13px; border-radius: 6px; padding: 4px 8px;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: color 150ms ease, background-color 150ms ease; cursor: pointer;
     }
-    .btn-tertiary:hover:not(:disabled) {
-      color: var(--text-primary);
-      background-color: rgba(241, 245, 249, 0.06);
-    }
+    .btn-tertiary:hover:not(:disabled) { color: var(--text-primary); background-color: rgba(241, 245, 249, 0.06); }
 
-    /* Template cards */
     .template-card {
-      background-color: var(--bg-input);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      cursor: pointer;
-      transition: border-color 150ms ease, background-color 150ms ease;
+      background-color: var(--bg-input); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease;
     }
-    .template-card:hover {
-      border-color: #3a4c63;
-    }
-    .template-card.is-selected {
-      background-color: var(--accent-subtle);
-      border: 1.5px solid var(--accent);
-    }
+    .template-card:hover { border-color: #3a4c63; }
+    .template-card.is-selected { background-color: var(--accent-subtle); border: 1.5px solid var(--accent); }
 
-    /* Progress bar inside Primary Ingest button */
-    .ingest-btn-shell {
-      position: relative;
-      overflow: hidden;
-    }
+    .ingest-btn-shell { position: relative; overflow: hidden; }
     .ingest-progress-fill {
-      position: absolute;
-      inset: 0;
-      width: 0%;
+      position: absolute; inset: 0; width: 0%;
       background: linear-gradient(90deg, rgba(16, 185, 129, 0.35), rgba(52, 211, 153, 0.55));
-      transition: width 220ms ease;
-      pointer-events: none;
+      transition: width 220ms ease; pointer-events: none;
     }
     .btn-primary.is-running {
-      background-color: #132A24;
-      color: var(--text-primary);
-      border: 1px solid var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-subtle);
-      cursor: wait;
+      background-color: #132A24; color: var(--text-primary); border: 1px solid var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-subtle); cursor: wait;
     }
 
-    /* Step circle */
     .step-badge {
-      width: 24px;
-      height: 24px;
-      border-radius: 9999px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      font-weight: 600;
-      flex-shrink: 0;
-      border: 1px solid var(--border);
-      background-color: var(--bg-input);
-      color: var(--text-secondary);
+      width: 24px; height: 24px; border-radius: 9999px; display: inline-flex;
+      align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex-shrink: 0;
+      border: 1px solid var(--border); background-color: var(--bg-input); color: var(--text-secondary);
     }
-    .step-badge.is-done {
-      background-color: var(--accent-subtle);
-      border-color: var(--accent);
-      color: var(--success);
-    }
+    .step-badge.is-done { background-color: var(--accent-subtle); border-color: var(--accent); color: var(--success); }
 
-    /* Console typography */
     .console-body {
-      font-family: 'JetBrains Mono', 'Consolas', monospace;
-      font-size: 12.5px;
-      line-height: 1.55;
-      background-color: var(--bg-input);
-      color: var(--text-secondary);
+      font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 12.5px; line-height: 1.55;
+      background-color: var(--bg-input); color: var(--text-secondary);
     }
 
-    /* Native titlebar drag region */
-    .titlebar {
-      user-select: none;
-      -webkit-app-region: drag;
-    }
-    .no-drag {
-      -webkit-app-region: no-drag;
-    }
+    .titlebar { user-select: none; -webkit-app-region: drag; }
+    .no-drag { -webkit-app-region: no-drag; }
   </style>
 </head>
-<body class="h-screen overflow-hidden flex flex-col antialiased selection:bg-emerald-500 selection:text-zinc-950">
+<body class="h-screen overflow-hidden flex flex-col antialiased selection:bg-emerald-500">
 
-  <!-- HEADER: App name + Engine badge ONLY -->
+  <!-- HEADER -->
   <header class="titlebar shrink-0 px-5 py-3 flex items-center justify-between border-b" style="background-color: var(--bg-card); border-color: var(--border);">
     <div class="flex items-center gap-3">
       <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background-color: var(--accent-subtle); border: 1px solid rgba(16,185,129,0.35);">
@@ -286,12 +150,10 @@
       </div>
     </div>
 
-    <!-- Engine Badge / Modal Trigger -->
     <div class="no-drag flex items-center">
       <button
         id="topEngineBtn"
         type="button"
-        onclick="openEngineConfigModal()"
         class="btn-secondary inline-flex items-center gap-2.5 px-3 py-1.5"
         title="Configure ingestion engine: Local Rule Engine vs. Claude AI Agent"
       >
@@ -306,25 +168,16 @@
     </div>
   </header>
 
-  <!-- MAIN TWO-COLUMN DESKTOP WORKBENCH (1100x700 min keeps 2 columns permanently side-by-side) -->
+  <!-- MAIN TWO-COLUMN DESKTOP WORKBENCH -->
   <main class="flex-1 min-h-0 w-full max-w-[1600px] mx-auto grid grid-cols-12 gap-4 p-4 overflow-hidden">
 
-    <!-- LEFT COLUMN: 3-Step Workflow + Sticky Footer (7 cols) -->
+    <!-- LEFT COLUMN: 3-Step Workflow + Sticky Footer -->
     <div class="col-span-7 flex flex-col min-h-0 rounded-xl overflow-hidden" style="background-color: transparent;">
-
-      <!-- Scrollable Workflow Steps -->
       <div class="flex-1 overflow-y-auto pr-1 space-y-4 pb-4">
 
-        <!-- STEP 1: Source accounting data (Local File Upload OR Microsoft Fabric Query) -->
+        <!-- STEP 1 -->
         <section id="step1Card" class="surface-card space-y-4">
-          <div
-            class="flex items-center justify-between gap-3 cursor-pointer select-none"
-            tabindex="0"
-            role="button"
-            aria-expanded="true"
-            onclick="toggleStepCollapse(1)"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleStepCollapse(1);}"
-          >
+          <div id="step1Trigger" class="flex items-center justify-between gap-3 cursor-pointer select-none" tabindex="0" role="button" aria-expanded="true">
             <div class="flex items-center gap-3 min-w-0">
               <span id="step1Badge" class="step-badge">1</span>
               <div class="min-w-0">
@@ -341,26 +194,13 @@
             </div>
           </div>
 
-          <!-- Step 1 Expandable Body -->
           <div id="step1Body" class="space-y-4 pt-2 border-t" style="border-color: var(--border);">
-
-            <!-- Source Mode Switcher: Upload File vs Microsoft Fabric Query -->
             <div class="grid grid-cols-2 gap-2 p-1 rounded-lg" style="background-color: var(--bg-input); border: 1px solid var(--border);">
-              <button
-                type="button"
-                id="tabSourceUpload"
-                onclick="switchSourceInputMode('upload')"
-                class="px-3 py-1.5 rounded-md text-[13px] font-medium flex items-center justify-center gap-2 transition"
-              >
+              <button type="button" id="tabSourceUpload" class="px-3 py-1.5 rounded-md text-[13px] font-medium flex items-center justify-center gap-2 transition">
                 <i data-lucide="upload" class="w-3.5 h-3.5"></i>
                 <span>Upload local file</span>
               </button>
-              <button
-                type="button"
-                id="tabSourceFabric"
-                onclick="switchSourceInputMode('fabric')"
-                class="px-3 py-1.5 rounded-md text-[13px] font-medium flex items-center justify-center gap-2 transition"
-              >
+              <button type="button" id="tabSourceFabric" class="px-3 py-1.5 rounded-md text-[13px] font-medium flex items-center justify-center gap-2 transition">
                 <i data-lucide="database" class="w-3.5 h-3.5"></i>
                 <span>Query Microsoft Fabric</span>
               </button>
@@ -369,49 +209,25 @@
             <!-- MODE A: Local File Upload -->
             <div id="sourceUploadPane" class="space-y-3">
               <div class="flex items-center gap-2">
-                <input
-                  type="text"
-                  id="sourcePathInput"
-                  readonly
-                  placeholder="Select source accounting file(s) — single or bulk (max 12)…"
-                  class="surface-input mono flex-1 px-3 py-2 text-[13px]"
-                />
-                <button
-                  type="button"
-                  id="btnBrowseSource"
-                  onclick="browseSourceFile(false)"
-                  class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0"
-                  title="Browse local drive for 1 to 12 source files (.xlsx or .csv)"
-                >
+                <input type="text" id="sourcePathInput" readonly placeholder="Select source accounting file(s) — single or bulk (max 12)…" class="surface-input mono flex-1 px-3 py-2 text-[13px]" />
+                <button type="button" id="btnBrowseSource" class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0" title="Browse local drive for 1 to 12 source files (.xlsx or .csv)">
                   <i data-lucide="folder-search" class="w-4 h-4" style="color: var(--text-secondary);"></i>
                   <span>Browse File…</span>
                 </button>
-                <button
-                  type="button"
-                  id="btnAddMoreFiles"
-                  onclick="browseSourceFile(true)"
-                  class="btn-secondary hidden px-3 py-2 inline-flex items-center gap-1.5 shrink-0"
-                  title="Add more files to the queue (max 12)"
-                >
+                <button type="button" id="btnAddMoreFiles" class="btn-secondary hidden px-3 py-2 inline-flex items-center gap-1.5 shrink-0" title="Add more files to the queue (max 12)">
                   <i data-lucide="plus" class="w-4 h-4"></i>
                   <span>Add</span>
                 </button>
-                <button
-                  type="button"
-                  id="btnClearAllFiles"
-                  onclick="clearFileQueue()"
-                  class="btn-tertiary hidden shrink-0"
-                  title="Clear all selected source files"
-                >
+                <button type="button" id="btnClearAllFiles" class="btn-tertiary hidden shrink-0" title="Clear all selected source files">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
                   <span>Clear</span>
                 </button>
-                <input type="file" id="fallbackFileInput" class="hidden" accept=".xlsx,.xls,.csv" multiple />
+                <input type="file" id="fallbackFileInput" class="hidden" accept=".xlsx,.csv" multiple />
               </div>
-              <p class="text-[12px]" style="color: var(--text-muted);">Supports <span class="mono">.xlsx</span> and <span class="mono">.csv</span> exports. Up to 12 files can be queued in a single batch.</p>
+              <p class="text-[12px]" style="color: var(--text-muted);">Strictly accepts <span class="mono">.xlsx</span> and <span class="mono">.csv</span> files up to 20 MiB each (max 12 files per batch).</p>
             </div>
 
-            <!-- MODE B: Microsoft Fabric Direct Query (OneView-Prod > wh_oneview) -->
+            <!-- MODE B: Microsoft Fabric Direct Query -->
             <div id="sourceFabricPane" class="hidden space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2 text-[13px]">
@@ -423,49 +239,30 @@
                 </div>
                 <div class="flex items-center gap-2">
                   <span id="fabricConnBadge" class="badge-pill" style="background-color: rgba(251,191,36,0.12); color: var(--warning);">Endpoint not set</span>
-                  <button
-                    type="button"
-                    onclick="toggleFabricSettings()"
-                    class="btn-tertiary text-[12px]"
-                  >
+                  <button type="button" id="btnToggleFabricSettings" class="btn-tertiary text-[12px]">
                     <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
                     <span>Connection</span>
                   </button>
                 </div>
               </div>
 
-              <!-- Collapsible Fabric Connection Settings -->
               <div id="fabricSettingsBox" class="p-3 rounded-lg space-y-3" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="grid grid-cols-3 gap-2">
                   <div class="col-span-2 space-y-1">
                     <label class="field-label block text-[12px]">SQL connection string (server endpoint)</label>
-                    <input
-                      type="text"
-                      id="fabricServerInput"
-                      placeholder="xxxxxxxx.datawarehouse.fabric.microsoft.com"
-                      class="surface-input mono w-full px-3 py-1.5 text-[12px]"
-                    />
+                    <input type="text" id="fabricServerInput" placeholder="xxxxxxxx.datawarehouse.fabric.microsoft.com" class="surface-input mono w-full px-3 py-1.5 text-[12px]" />
                   </div>
                   <div class="space-y-1">
                     <label class="field-label block text-[12px]">Warehouse</label>
-                    <input
-                      type="text"
-                      id="fabricDatabaseInput"
-                      value="wh_oneview"
-                      class="surface-input mono w-full px-3 py-1.5 text-[12px]"
-                    />
+                    <input type="text" id="fabricDatabaseInput" value="wh_oneview" class="surface-input mono w-full px-3 py-1.5 text-[12px]" />
                   </div>
                 </div>
 
                 <div class="grid grid-cols-3 gap-2">
                   <div class="space-y-1">
                     <label class="field-label block text-[12px]">Authentication</label>
-                    <select
-                      id="fabricAuthSelect"
-                      onchange="onFabricAuthModeChange()"
-                      class="surface-input w-full px-2.5 py-1.5 text-[12px]"
-                    >
-                      <option value="ActiveDirectoryInteractive">Entra ID Interactive SSO</option>
+                    <select id="fabricAuthSelect" class="surface-input w-full px-2.5 py-1.5 text-[12px]">
+                      <option value="ActiveDirectoryInteractive">Entra ID Interactive SSO (Recommended)</option>
                       <option value="ActiveDirectoryIntegrated">Entra ID Integrated (Windows)</option>
                       <option value="ActiveDirectoryServicePrincipal">Service Principal</option>
                       <option value="SqlPassword">SQL Auth (User/Pass)</option>
@@ -473,29 +270,20 @@
                   </div>
                   <div class="space-y-1">
                     <label id="fabricUserLabel" class="field-label block text-[12px]">User email (optional)</label>
-                    <input
-                      type="text"
-                      id="fabricUserInput"
-                      placeholder="name@company.com"
-                      class="surface-input w-full px-3 py-1.5 text-[12px]"
-                    />
+                    <input type="text" id="fabricUserInput" placeholder="name@company.com" class="surface-input w-full px-3 py-1.5 text-[12px]" />
                   </div>
                   <div id="fabricSecretGroup" class="hidden space-y-1">
                     <label class="field-label block text-[12px]">Secret / Password</label>
-                    <input
-                      type="password"
-                      id="fabricSecretInput"
-                      placeholder="Enter secret…"
-                      class="surface-input w-full px-3 py-1.5 text-[12px]"
-                    />
+                    <input type="password" id="fabricSecretInput" placeholder="Enter secret…" class="surface-input w-full px-3 py-1.5 text-[12px]" />
                   </div>
                 </div>
 
-                <div class="flex items-center justify-between gap-2 pt-1">
-                  <span class="text-[12px]" style="color: var(--text-muted);">Saved locally in <span class="mono">fabric_config.json</span></span>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span class="text-[12px]" style="color: var(--text-muted);">Protected via Windows Credential Manager &amp; DPAPI token cache</span>
                   <div class="flex items-center gap-2">
-                    <button type="button" id="btnTestFabric" onclick="testFabricConn()" class="btn-secondary px-3 py-1.5 text-[12px]">Test Connection</button>
-                    <button type="button" onclick="saveFabricSettings()" class="btn-secondary px-3 py-1.5 text-[12px]" style="border-color: var(--accent); color: var(--accent);">Save Settings</button>
+                    <button type="button" id="btnLogoutFabric" class="btn-tertiary text-[12px]">Sign Out / Clear</button>
+                    <button type="button" id="btnTestFabric" class="btn-secondary px-3 py-1.5 text-[12px]">Test Connection</button>
+                    <button type="button" id="btnSaveFabric" class="btn-secondary px-3 py-1.5 text-[12px]" style="border-color: var(--accent); color: var(--accent);">Save Settings</button>
                   </div>
                 </div>
                 <div id="fabricSettingsMsg" class="hidden text-[12px] px-3 py-2 rounded-lg border"></div>
@@ -506,12 +294,12 @@
                 <div class="col-span-2 space-y-1">
                   <div class="flex items-center justify-between">
                     <label for="fabricCompanySelect" class="field-label text-[12px]">Company</label>
-                    <button type="button" id="btnRefreshCompanies" onclick="loadFabricCompanies()" class="btn-tertiary text-[12px] py-0 px-1">
+                    <button type="button" id="btnRefreshCompanies" class="btn-tertiary text-[12px] py-0 px-1">
                       <i data-lucide="refresh-cw" class="w-3 h-3"></i>
                       <span>Sync</span>
                     </button>
                   </div>
-                  <select id="fabricCompanySelect" onchange="onFabricParamsChange()" class="surface-input w-full px-2.5 py-2 text-[13px]">
+                  <select id="fabricCompanySelect" class="surface-input w-full px-2.5 py-2 text-[13px]">
                     <option value="1|01">LE01 (Key 1 · Code 01)</option>
                     <option value="2|02">LE02 (Key 2 · Code 02)</option>
                     <option value="3|03">LE03 (Key 3 · Code 03)</option>
@@ -525,7 +313,7 @@
                 </div>
                 <div class="space-y-1">
                   <label for="fabricYearSelect" class="field-label text-[12px]">Fiscal year</label>
-                  <select id="fabricYearSelect" onchange="onFabricParamsChange()" class="surface-input mono w-full px-2.5 py-2 text-[13px]">
+                  <select id="fabricYearSelect" class="surface-input mono w-full px-2.5 py-2 text-[13px]">
                     <option value="2023">2023</option>
                     <option value="2024">2024</option>
                     <option value="2025">2025</option>
@@ -536,7 +324,7 @@
                 <div class="grid grid-cols-2 gap-1.5">
                   <div class="space-y-1">
                     <label for="fabricFromPeriodSelect" class="field-label text-[12px]">From</label>
-                    <select id="fabricFromPeriodSelect" onchange="onFabricFromPeriodChange()" class="surface-input mono w-full px-2 py-2 text-[13px]">
+                    <select id="fabricFromPeriodSelect" class="surface-input mono w-full px-2 py-2 text-[13px]">
                       <option value="1" selected>P01</option><option value="2">P02</option><option value="3">P03</option><option value="4">P04</option>
                       <option value="5">P05</option><option value="6">P06</option><option value="7">P07</option><option value="8">P08</option>
                       <option value="9">P09</option><option value="10">P10</option><option value="11">P11</option><option value="12">P12</option>
@@ -544,7 +332,7 @@
                   </div>
                   <div class="space-y-1">
                     <label for="fabricToPeriodSelect" class="field-label text-[12px]">To</label>
-                    <select id="fabricToPeriodSelect" onchange="onFabricParamsChange()" class="surface-input mono w-full px-2 py-2 text-[13px]">
+                    <select id="fabricToPeriodSelect" class="surface-input mono w-full px-2 py-2 text-[13px]">
                       <option value="1" selected>P01</option><option value="2">P02</option><option value="3">P03</option><option value="4">P04</option>
                       <option value="5">P05</option><option value="6">P06</option><option value="7">P07</option><option value="8">P08</option>
                       <option value="9">P09</option><option value="10">P10</option><option value="11">P11</option><option value="12">P12</option>
@@ -553,46 +341,37 @@
                 </div>
               </div>
 
-              <!-- Optional Custom Company Key/Code -->
               <div id="fabricCustomCompanyRow" class="hidden grid grid-cols-2 gap-2">
                 <div class="space-y-1">
                   <label class="field-label text-[12px]">CompanyKey (INT)</label>
-                  <input type="number" id="fabricCustomKeyInput" value="1" min="1" oninput="onFabricParamsChange()" class="surface-input mono w-full px-3 py-1.5 text-[13px]" />
+                  <input type="number" id="fabricCustomKeyInput" value="1" min="1" class="surface-input mono w-full px-3 py-1.5 text-[13px]" />
                 </div>
                 <div class="space-y-1">
                   <label class="field-label text-[12px]">CompanyCode (2 chars)</label>
-                  <input type="text" id="fabricCustomCodeInput" value="01" maxlength="2" oninput="onFabricParamsChange()" class="surface-input mono w-full px-3 py-1.5 text-[13px]" />
+                  <input type="text" id="fabricCustomCodeInput" value="01" maxlength="2" class="surface-input mono w-full px-3 py-1.5 text-[13px]" />
                 </div>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <span id="fabricParamPreview" class="mono text-[12px]" style="color: var(--text-muted);">@CompanyKey=1 · @CompanyCode='01' · 202601–202601</span>
                 <div class="flex items-center gap-2">
-                  <button type="button" id="btnFetchFabric" onclick="runFabricQuery(false)" class="btn-secondary px-3.5 py-1.5 inline-flex items-center gap-2">
+                  <button type="button" id="btnFetchFabric" class="btn-secondary px-3.5 py-1.5 inline-flex items-center gap-2">
                     <i data-lucide="download-cloud" class="w-4 h-4" style="color: var(--accent);"></i>
                     <span id="btnFetchFabricText">Fetch from Fabric</span>
                   </button>
-                  <button type="button" id="btnAddFabricQuery" onclick="runFabricQuery(true)" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5">
+                  <button type="button" id="btnAddFabricQuery" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5">
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                     <span>Add</span>
                   </button>
                 </div>
               </div>
             </div>
-
           </div>
         </section>
 
-        <!-- STEP 2: Save destination & output filename -->
+        <!-- STEP 2 -->
         <section id="step2Card" class="surface-card space-y-4">
-          <div
-            class="flex items-center justify-between gap-3 cursor-pointer select-none"
-            tabindex="0"
-            role="button"
-            aria-expanded="true"
-            onclick="toggleStepCollapse(2)"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleStepCollapse(2);}"
-          >
+          <div id="step2Trigger" class="flex items-center justify-between gap-3 cursor-pointer select-none" tabindex="0" role="button" aria-expanded="true">
             <div class="flex items-center gap-3 min-w-0">
               <span id="step2Badge" class="step-badge">2</span>
               <div class="min-w-0">
@@ -609,64 +388,35 @@
           </div>
 
           <div id="step2Body" class="space-y-4 pt-2 border-t" style="border-color: var(--border);">
-            <!-- Save Folder -->
             <div class="space-y-1.5">
               <label for="saveLocationInput" class="field-label block">Destination folder</label>
               <div class="flex items-center gap-2">
-                <input
-                  type="text"
-                  id="saveLocationInput"
-                  readonly
-                  placeholder="Choose folder on local drive to save output…"
-                  class="surface-input mono flex-1 px-3 py-2 text-[13px]"
-                />
-                <button
-                  type="button"
-                  id="btnBrowseFolder"
-                  onclick="browseSaveDirectory()"
-                  class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0"
-                  title="Browse your computer to select where to save generated EIB spreadsheets"
-                >
+                <input type="text" id="saveLocationInput" readonly placeholder="Choose folder on local drive to save output…" class="surface-input mono flex-1 px-3 py-2 text-[13px]" />
+                <button type="button" id="btnBrowseFolder" class="btn-secondary px-3.5 py-2 inline-flex items-center gap-2 shrink-0">
                   <i data-lucide="folder" class="w-4 h-4" style="color: var(--text-secondary);"></i>
                   <span>Browse Save Location…</span>
                 </button>
               </div>
             </div>
 
-            <!-- Output Filename (no dot or icon overlay over placeholder!) -->
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <label for="outputFileNameInput" id="outputFileNameLabel" class="field-label">Output filename</label>
                 <span id="outputNameModeBadge" class="badge-pill mono" style="background-color: var(--bg-input); border: 1px solid var(--border); color: var(--text-secondary);">.xlsx auto-appended</span>
               </div>
               <div class="relative flex items-center">
-                <input
-                  type="text"
-                  id="outputFileNameInput"
-                  oninput="onOutputFilenameInput()"
-                  placeholder="Workday_Journal_2026_P01"
-                  class="surface-input mono w-full pl-3 pr-14 py-2 text-[13px]"
-                />
+                <input type="text" id="outputFileNameInput" placeholder="Workday_Journal_2026_P01" class="surface-input mono w-full pl-3 pr-14 py-2 text-[13px]" />
                 <span class="mono absolute right-3 text-[12px] select-none pointer-events-none" style="color: var(--text-muted);">.xlsx</span>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- STEP 3: Target Workday EIB template -->
+        <!-- STEP 3 -->
         <section id="step3Card" class="surface-card space-y-4">
-          <div
-            class="flex items-center justify-between gap-3 cursor-pointer select-none"
-            tabindex="0"
-            role="button"
-            aria-expanded="true"
-            onclick="toggleStepCollapse(3)"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleStepCollapse(3);}"
-          >
+          <div id="step3Trigger" class="flex items-center justify-between gap-3 cursor-pointer select-none" tabindex="0" role="button" aria-expanded="true">
             <div class="flex items-center gap-3 min-w-0">
-              <span id="step3Badge" class="step-badge is-done">
-                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-              </span>
+              <span id="step3Badge" class="step-badge is-done"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="section-title">Target Workday EIB template</h2>
@@ -683,36 +433,16 @@
 
           <div id="step3Body" class="pt-2 border-t" style="border-color: var(--border);">
             <div class="grid grid-cols-4 gap-3">
-              <!-- v45.1 -->
-              <div
-                id="tplCard-v45"
-                tabindex="0"
-                role="radio"
-                aria-checked="true"
-                onclick="selectTemplate('v45')"
-                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTemplate('v45');}"
-                class="template-card is-selected space-y-1.5"
-              >
+              <div id="tplCard-v45" tabindex="0" role="radio" aria-checked="true" class="template-card is-selected space-y-1.5">
                 <div class="flex items-center justify-between">
                   <span id="tplVer-v45" class="mono text-[12px] font-semibold" style="color: var(--accent);">v45.1</span>
-                  <span id="tplCorner-v45" class="flex items-center" style="color: var(--accent);">
-                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                  </span>
+                  <span id="tplCorner-v45" class="flex items-center" style="color: var(--accent);"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
                 </div>
                 <div class="font-semibold text-[13px] truncate" style="color: var(--text-primary);">Import Journal</div>
                 <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">Two-sheet · 54-col lines</p>
               </div>
 
-              <!-- v46.0 -->
-              <div
-                id="tplCard-v46"
-                tabindex="0"
-                role="radio"
-                aria-checked="false"
-                onclick="selectTemplate('v46')"
-                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTemplate('v46');}"
-                class="template-card space-y-1.5"
-              >
+              <div id="tplCard-v46" tabindex="0" role="radio" aria-checked="false" class="template-card space-y-1.5">
                 <div class="flex items-center justify-between">
                   <span id="tplVer-v46" class="mono text-[12px] font-semibold" style="color: var(--text-secondary);">v46.0</span>
                   <span id="tplCorner-v46" class="text-[12px]" style="color: var(--text-muted);">1-sheet</span>
@@ -721,16 +451,7 @@
                 <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">Standard single-sheet</p>
               </div>
 
-              <!-- v47.0 -->
-              <div
-                id="tplCard-v47"
-                tabindex="0"
-                role="radio"
-                aria-checked="false"
-                onclick="selectTemplate('v47')"
-                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTemplate('v47');}"
-                class="template-card space-y-1.5"
-              >
+              <div id="tplCard-v47" tabindex="0" role="radio" aria-checked="false" class="template-card space-y-1.5">
                 <div class="flex items-center justify-between">
                   <span id="tplVer-v47" class="mono text-[12px] font-semibold" style="color: var(--text-secondary);">v47.0</span>
                   <span id="tplCorner-v47" class="text-[12px]" style="color: var(--text-muted);">1-sheet</span>
@@ -739,16 +460,7 @@
                 <p class="text-[12px] leading-snug" style="color: var(--text-secondary);">96 metadata columns</p>
               </div>
 
-              <!-- v48.0 -->
-              <div
-                id="tplCard-v48"
-                tabindex="0"
-                role="radio"
-                aria-checked="false"
-                onclick="selectTemplate('v48')"
-                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTemplate('v48');}"
-                class="template-card space-y-1.5"
-              >
+              <div id="tplCard-v48" tabindex="0" role="radio" aria-checked="false" class="template-card space-y-1.5">
                 <div class="flex items-center justify-between">
                   <span id="tplVer-v48" class="mono text-[12px] font-semibold" style="color: var(--text-secondary);">v48.0</span>
                   <span id="tplCorner-v48" class="text-[12px]" style="color: var(--text-muted);">Worktags</span>
@@ -759,18 +471,11 @@
             </div>
           </div>
         </section>
-
       </div>
 
-      <!-- STICKY FOOTER: Single Primary Action Button (Ingest & Generate) -->
+      <!-- STICKY FOOTER -->
       <div class="shrink-0 pt-3 border-t space-y-2" style="background-color: var(--bg-app); border-color: var(--border);">
-        <button
-          type="button"
-          id="btnProcess"
-          onclick="runIngestPipeline()"
-          disabled
-          class="btn-primary ingest-btn-shell is-disabled w-full px-5 py-3 flex items-center justify-center gap-2"
-        >
+        <button type="button" id="btnProcess" disabled class="btn-primary ingest-btn-shell is-disabled w-full px-5 py-3 flex items-center justify-center gap-2">
           <span id="ingestProgressFill" class="ingest-progress-fill"></span>
           <span class="relative z-10 inline-flex items-center gap-2">
             <i id="btnProcessIcon" data-lucide="play" class="w-4 h-4"></i>
@@ -781,26 +486,10 @@
           Choose a local <span class="mono">.xlsx</span> / <span class="mono">.csv</span> file or fetch from Microsoft Fabric in Step 1.
         </p>
       </div>
-
-      <!-- Hidden compatibility elements for legacy tests -->
-      <div class="hidden">
-        <div id="kpiTotalLines">0</div>
-        <div id="kpiDebits">$0.00</div>
-        <div id="kpiCredits">$0.00</div>
-        <div id="kpiVariance">$0.00</div>
-        <div id="kpiTargetFilename">Import_Accounting_Journal_v45.1.template.xlsx</div>
-        <span id="execBadge"></span>
-        <span id="execMessage"></span>
-        <span id="execTimestamp"></span>
-        <span id="statusBarState"></span>
-        <span id="statusTemplateLabel"></span>
-      </div>
     </div>
 
-    <!-- RIGHT COLUMN: Slim Status Banner + Two Tabs (Queue & Validation / Console) (5 cols) -->
+    <!-- RIGHT COLUMN -->
     <div class="col-span-5 flex flex-col min-h-0 gap-4">
-
-      <!-- SLIM STATUS BANNER -->
       <div id="statusBanner" class="shrink-0 px-4 py-3 rounded-xl flex items-center justify-between gap-3" style="background-color: var(--bg-card); border: 1px solid var(--border);">
         <div class="flex items-center gap-2.5 min-w-0">
           <span id="statusDot" class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: var(--text-muted);"></span>
@@ -808,82 +497,45 @@
           <span id="statusSubtext" class="text-[12px] truncate" style="color: var(--text-muted);">Waiting for source files</span>
         </div>
 
-        <!-- Tertiary Result Actions: shown ONLY after a successful run -->
         <div id="statusResultActions" class="hidden flex items-center gap-1 shrink-0">
-          <button type="button" onclick="openInExcel()" class="btn-tertiary text-[12px]">
+          <button type="button" id="btnOpenExcel" class="btn-tertiary text-[12px]">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5" style="color: var(--success);"></i>
             <span>Open in Excel</span>
           </button>
-          <button type="button" onclick="openOutputFolder()" class="btn-tertiary text-[12px]">
+          <button type="button" id="btnOpenExplorer" class="btn-tertiary text-[12px]">
             <i data-lucide="folder-open" class="w-3.5 h-3.5" style="color: var(--text-secondary);"></i>
             <span>Explorer</span>
           </button>
         </div>
       </div>
 
-      <!-- TABBED RIGHT PANEL: Queue & Validation (default) | Console -->
       <div class="flex-1 min-h-0 flex flex-col rounded-xl overflow-hidden" style="background-color: var(--bg-card); border: 1px solid var(--border);">
-
-        <!-- Tab Header Bar -->
         <div class="shrink-0 px-5 pt-3 flex items-center justify-between border-b" style="border-color: var(--border);">
           <div class="flex items-center gap-4" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected="true"
-              id="rightTabQueue"
-              onclick="switchRightTab('queue')"
-              class="pb-3 text-[13px] font-semibold border-b-2 transition flex items-center gap-2"
-              style="border-color: var(--accent); color: var(--text-primary);"
-            >
+            <button type="button" role="tab" aria-selected="true" id="rightTabQueue" class="pb-3 text-[13px] font-semibold border-b-2 transition flex items-center gap-2" style="border-color: var(--accent); color: var(--text-primary);">
               <span>Queue &amp; Validation</span>
               <span id="rightTabQueueCount" class="badge-pill mono" style="background-color: var(--accent-subtle); color: var(--success);">0</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected="false"
-              id="rightTabConsole"
-              onclick="switchRightTab('console')"
-              class="pb-3 text-[13px] font-medium border-b-2 border-transparent transition flex items-center gap-2"
-              style="color: var(--text-secondary);"
-            >
+            <button type="button" role="tab" aria-selected="false" id="rightTabConsole" class="pb-3 text-[13px] font-medium border-b-2 border-transparent transition flex items-center gap-2" style="color: var(--text-secondary);">
               <span>Console</span>
               <span id="rightTabConsoleBadge" class="hidden badge-pill mono" style="background-color: rgba(248,113,113,0.15); color: var(--error);">0</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            id="btnRightActionClear"
-            onclick="handleRightTabClear()"
-            class="btn-tertiary text-[12px] mb-2"
-          >
+          <button type="button" id="btnRightActionClear" class="btn-tertiary text-[12px] mb-2">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             <span id="btnRightActionClearText">Clear queue</span>
           </button>
         </div>
 
-        <!-- TAB 1: QUEUE & VALIDATION (Default) -->
         <div id="rightPaneQueue" class="flex-1 min-h-0 flex flex-col p-5 gap-4 overflow-hidden">
-
-          <!-- File Queue List with per-file status chips -->
           <div class="flex-1 min-h-0 flex flex-col gap-2">
             <div class="flex items-center justify-between">
               <span class="field-label">Queued files</span>
               <span id="queueMetaSummary" class="mono text-[12px]" style="color: var(--text-muted);">No files queued</span>
             </div>
-
-            <div id="rightQueueList" class="flex-1 overflow-y-auto space-y-2 pr-1">
-              <div class="h-full min-h-[140px] rounded-lg border border-dashed flex flex-col items-center justify-center text-center p-6 gap-2" style="border-color: var(--border); background-color: var(--bg-input);">
-                <i data-lucide="file-spreadsheet" class="w-6 h-6" style="color: var(--text-muted);"></i>
-                <div class="text-[13px] font-medium" style="color: var(--text-secondary);">No source files queued yet</div>
-                <div class="text-[12px]" style="color: var(--text-muted);">Upload 1–12 files or query Microsoft Fabric in Step 1 to see detected schemas, row counts, and validation status here.</div>
-              </div>
-            </div>
+            <div id="rightQueueList" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
           </div>
 
-          <!-- Live Validation Checks (Pass/Fail Rows) -->
           <div class="shrink-0 pt-3 border-t space-y-2" style="border-color: var(--border);">
             <div class="flex items-center justify-between">
               <span class="field-label">Live validation checks</span>
@@ -891,12 +543,9 @@
             </div>
 
             <div class="space-y-2">
-              <!-- Debit / Credit Balance Check Row -->
               <div class="px-3 py-2.5 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span id="valBalanceIcon" class="flex items-center shrink-0" style="color: var(--text-muted);">
-                    <i data-lucide="circle-dashed" class="w-4 h-4"></i>
-                  </span>
+                  <span id="valBalanceIcon" class="flex items-center shrink-0" style="color: var(--text-muted);"><i data-lucide="circle-dashed" class="w-4 h-4"></i></span>
                   <div class="min-w-0">
                     <div class="text-[13px] font-medium" style="color: var(--text-primary);">Debit / Credit balance</div>
                     <div id="valBalanceDetail" class="mono text-[12px] truncate" style="color: var(--text-muted);">Pending ingestion</div>
@@ -905,12 +554,9 @@
                 <span id="valBalanceChip" class="badge-pill shrink-0" style="background-color: var(--disabled-bg); color: var(--text-muted);">Pending</span>
               </div>
 
-              <!-- LineMemo Handling Check Row -->
               <div class="px-3 py-2.5 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span id="valMemoIcon" class="flex items-center shrink-0" style="color: var(--text-muted);">
-                    <i data-lucide="circle-dashed" class="w-4 h-4"></i>
-                  </span>
+                  <span id="valMemoIcon" class="flex items-center shrink-0" style="color: var(--text-muted);"><i data-lucide="circle-dashed" class="w-4 h-4"></i></span>
                   <div class="min-w-0">
                     <div class="text-[13px] font-medium" style="color: var(--text-primary);">LineMemo null handling</div>
                     <div id="valMemoDetail" class="text-[12px] truncate" style="color: var(--text-muted);">Strict blank rule (0 literal NULLs)</div>
@@ -919,12 +565,9 @@
                 <span id="valMemoChip" class="badge-pill shrink-0" style="background-color: var(--disabled-bg); color: var(--text-muted);">Pending</span>
               </div>
 
-              <!-- Spend Category & Account Hygiene Check Row -->
               <div class="px-3 py-2.5 rounded-lg flex items-center justify-between gap-2" style="background-color: var(--bg-input); border: 1px solid var(--border);">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span id="valWorktagIcon" class="flex items-center shrink-0" style="color: var(--text-muted);">
-                    <i data-lucide="circle-dashed" class="w-4 h-4"></i>
-                  </span>
+                  <span id="valWorktagIcon" class="flex items-center shrink-0" style="color: var(--text-muted);"><i data-lucide="circle-dashed" class="w-4 h-4"></i></span>
                   <div class="min-w-0">
                     <div class="text-[13px] font-medium" style="color: var(--text-primary);">Worktags &amp; 5-digit accounts</div>
                     <div id="valWorktagDetail" class="text-[12px] truncate" style="color: var(--text-muted);">Spend Categories.xlsx (159 rules) · 3-digit CC</div>
@@ -934,20 +577,16 @@
               </div>
             </div>
           </div>
-
         </div>
 
-        <!-- TAB 2: CONSOLE (Detailed execution log) -->
         <div id="rightPaneConsole" class="hidden flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
           <div id="terminalLog" class="console-body flex-1 overflow-y-auto rounded-lg p-3 space-y-1.5 border" style="border-color: var(--border);">
-            <div style="color: var(--text-muted);">[System] Workday EIB Ingest Studio Desktop Engine initialized.</div>
+            <div style="color: var(--text-muted);">[System] Workday EIB Ingest Studio Hardened Desktop Engine initialized.</div>
             <div style="color: var(--success);">[Ready] Select a source file or query Microsoft Fabric to begin.</div>
           </div>
         </div>
-
       </div>
     </div>
-
   </main>
 
   <!-- ENGINE & CLAUDE AI CONFIGURATION MODAL -->
@@ -963,69 +602,54 @@
             <p class="text-[12px]" style="color: var(--text-secondary);">Choose how Workday accounting columns are mapped</p>
           </div>
         </div>
-        <button type="button" onclick="closeEngineConfigModal()" class="btn-tertiary p-1.5" aria-label="Close settings">
+        <button type="button" id="btnCloseEngineModal" class="btn-tertiary p-1.5" aria-label="Close settings">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <!-- Engine Mode Cards -->
+      <div id="claudePolicyDisabledNotice" class="hidden p-2.5 rounded-lg text-[12px] border" style="background-color: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: var(--warning);">
+        External AI mapping has been disabled by organization policy. Only Local Rule Engine is permitted.
+      </div>
+
       <div class="space-y-2">
         <label class="field-label block">Active mapping engine</label>
         <div class="grid grid-cols-2 gap-3">
-          <div
-            id="engineCardLocal"
-            tabindex="0"
-            onclick="selectEngineMode('local')"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectEngineMode('local');}"
-            class="template-card is-selected flex flex-col justify-between gap-2"
-          >
+          <div id="engineCardLocal" tabindex="0" class="template-card is-selected flex flex-col justify-between gap-2">
             <div class="flex items-center justify-between">
               <i data-lucide="cpu" class="w-4 h-4" style="color: var(--accent);"></i>
               <input type="radio" name="engineModeRadio" id="radioEngineLocal" value="local" checked class="accent-emerald-500">
             </div>
             <div>
-              <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine</div>
-              <p class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Deterministic, 100% offline matching. No API key needed.</p>
+              <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine (Default)</div>
+              <p class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Deterministic, 100% offline matching. No external data transmission.</p>
             </div>
           </div>
 
-          <div
-            id="engineCardClaude"
-            tabindex="0"
-            onclick="selectEngineMode('claude')"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectEngineMode('claude');}"
-            class="template-card flex flex-col justify-between gap-2"
-          >
+          <div id="engineCardClaude" tabindex="0" class="template-card flex flex-col justify-between gap-2">
             <div class="flex items-center justify-between">
               <i data-lucide="bot" class="w-4 h-4" style="color: var(--text-secondary);"></i>
               <input type="radio" name="engineModeRadio" id="radioEngineClaude" value="claude" class="accent-emerald-500">
             </div>
             <div>
-              <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent</div>
-              <p class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Autonomous Workday EIB skill for novel ERP schemas.</p>
+              <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (Opt-In)</div>
+              <p class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Schema-only metadata mapping via Anthropic API for novel ERP schemas.</p>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Claude Options -->
       <div id="claudeOptionsSection" class="space-y-3 pt-3 border-t" style="border-color: var(--border);">
         <div class="space-y-1">
           <label for="claudeApiKeyInput" class="field-label block">Anthropic API key</label>
           <div class="relative flex items-center">
-            <input
-              type="password"
-              id="claudeApiKeyInput"
-              placeholder="sk-ant-api03-…"
-              class="surface-input mono w-full pl-3 pr-10 py-2 text-[13px]"
-            />
-            <button type="button" onclick="toggleApiKeyVisibility()" class="btn-tertiary absolute right-1 p-1.5" aria-label="Toggle key visibility">
+            <input type="password" id="claudeApiKeyInput" placeholder="sk-ant-api03-…" class="surface-input mono w-full pl-3 pr-10 py-2 text-[13px]" />
+            <button type="button" id="btnToggleApiKeyVis" class="btn-tertiary absolute right-1 p-1.5" aria-label="Toggle key visibility">
               <i data-lucide="eye" id="eyeIcon" class="w-4 h-4"></i>
             </button>
           </div>
           <div class="flex items-center justify-between text-[12px]" style="color: var(--text-muted);">
             <span>Status: <span id="modalKeyStatus" class="mono">Not configured</span></span>
-            <span>Stored in <span class="mono">claude_config.json</span></span>
+            <button type="button" id="btnClearClaudeKey" class="btn-tertiary text-[12px] py-0 px-1">Remove key</button>
           </div>
         </div>
 
@@ -1039,1540 +663,45 @@
           </select>
         </div>
 
+        <!-- F-07: Explicit Privacy & Data Transmission Notice -->
+        <div class="p-3 rounded-lg space-y-2 border" style="background-color: var(--bg-input); border-color: var(--border);">
+          <div class="text-[12px] font-semibold" style="color: var(--text-primary);">External AI Data Privacy Notice</div>
+          <p class="text-[12px]" style="color: var(--text-secondary);">
+            When enabled, this app sends <span class="font-semibold">schema-only metadata</span> (column names, inferred types, null counts, and synthetic placeholders) to <span class="mono">https://api.anthropic.com/v1/messages</span>. Raw accounting rows, amounts, memos, and identifiers are never transmitted. Critical financial fields remain deterministically validated locally.
+          </p>
+          <label class="flex items-start gap-2 cursor-pointer text-[12px]" style="color: var(--text-primary);">
+            <input type="checkbox" id="claudeConsentCheckbox" class="mt-0.5 accent-emerald-500" />
+            <span>I acknowledge external schema metadata transmission to Anthropic when Claude AI Agent is active.</span>
+          </label>
+        </div>
+
         <div class="p-3 rounded-lg space-y-1" style="background-color: var(--bg-input); border: 1px solid var(--border);">
           <div class="text-[12px] font-medium flex items-center gap-1.5" style="color: var(--text-primary);">
             <i data-lucide="sparkles" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
             <span>Latest AI reasoning summary</span>
           </div>
           <div id="claudeReasoningText" class="text-[12px] max-h-20 overflow-y-auto" style="color: var(--text-secondary);">
-            Ready to classify GL codes, normalize 5-digit accounts, strip affiliate underscores, and map extra columns on ingestion.
+            Schema-only mode active. Critical fields (Debit, Credit, Company, Currency, Ledger Account) are enforced locally.
           </div>
         </div>
 
         <div id="modalTestResult" class="hidden p-2.5 rounded-lg text-[12px]"></div>
       </div>
 
-      <!-- Modal Footer -->
       <div class="flex items-center justify-between pt-3 border-t" style="border-color: var(--border);">
-        <button type="button" onclick="testClaudeFromModal()" id="btnModalPing" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5 text-[13px]">
+        <button type="button" id="btnModalPing" class="btn-secondary px-3 py-1.5 inline-flex items-center gap-1.5 text-[13px]">
           <i data-lucide="zap" class="w-3.5 h-3.5"></i>
           <span>Test Ping</span>
         </button>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="closeEngineConfigModal()" class="btn-tertiary px-3 py-1.5">Cancel</button>
-          <button type="button" onclick="saveEngineConfigModal()" class="btn-secondary px-4 py-1.5 font-semibold" style="border-color: var(--accent); color: var(--accent);">Save &amp; Apply</button>
+          <button type="button" id="btnCancelEngineModal" class="btn-tertiary px-3 py-1.5">Cancel</button>
+          <button type="button" id="btnSaveEngineModal" class="btn-secondary px-4 py-1.5 font-semibold" style="border-color: var(--accent); color: var(--accent);">Save &amp; Apply</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script>
-    // =========================================================================
-    // DESKTOP APPLICATION STATE
-    // =========================================================================
-    const MAX_BULK_FILES = 12;
-    let queuedFiles = []; // { filepath, filename, size, total_rows, total_journals, format, auto_discovered_mappings, intercompany_source_col, unmapped_populated_columns, status, error, output_file, spend_mapped }
-    let appendBrowseMode = false;
-    let currentSourcePath = "";
-    let currentSourceFilename = "";
-    let currentSaveLocation = "";
-    let selectedTemplateId = "v45";
-    let selectedTemplateVersion = "v45.1";
-    let selectedTemplateFilename = "Import_Accounting_Journal_v45.1.template.xlsx";
-    let lastGeneratedFile = "";
-    let hasSuccessfulRun = false;
-    let isIngestRunning = false;
-    let isClaudeAiActive = false;
-    let claudeAgentStatus = null;
-    let currentSourceInputMode = "upload"; // "upload" | "fabric"
-    let fabricStatus = null;
-    let activeRightTab = "queue"; // "queue" | "console"
-    let consoleErrorCount = 0;
-
-    // Collapsible workflow step states
-    const stepCollapsed = { 1: false, 2: false, 3: false };
-
-    const TEMPLATES = {
-      'v45': { version: 'v45.1', file: 'Import_Accounting_Journal_v45.1.template.xlsx', name: 'Import Journal (Two-Sheet)', corner: '2-sheet' },
-      'v46': { version: 'v46.0', file: 'Submit_Accounting_Journal_v46.0.xlsx', name: 'Submit Journal (Single-Sheet)', corner: '1-sheet' },
-      'v47': { version: 'v47.0', file: 'Submit_Accounting_Journal_v47.0.xlsx', name: 'Submit Journal (96 Cols)', corner: '1-sheet' },
-      'v48': { version: 'v48.0', file: 'Submit_Accounting_Journal_v48.0.xlsx', name: 'Submit Journal (Worktags)', corner: 'Worktags' },
-    };
-
-    // Native pywebview Bridge Resolver
-    async function getApi() {
-      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.process_journal === 'function') {
-        return window.pywebview.api;
-      }
-      return new Promise((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (!settled && window.pywebview && window.pywebview.api && typeof window.pywebview.api.process_journal === 'function') {
-            settled = true;
-            clearInterval(poller);
-            resolve(window.pywebview.api);
-          }
-        };
-        window.addEventListener('pywebviewready', finish, { once: true });
-        const poller = setInterval(finish, 50);
-        setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            clearInterval(poller);
-            resolve(window.pywebview ? window.pywebview.api : null);
-          }
-        }, 5000);
-      });
-    }
-
-    document.addEventListener("DOMContentLoaded", async () => {
-      switchSourceInputMode("upload");
-      switchRightTab("queue");
-      await loadDefaultPaths();
-      await initClaudeAgent();
-      await initFabricConnector();
-      updateStepSummaries();
-      updateIngestButtonState();
-
-      const fallbackInput = document.getElementById("fallbackFileInput");
-      fallbackInput.addEventListener("change", async (e) => {
-        const picked = Array.from(e.target.files || []);
-        if (picked.length === 0) return;
-
-        const api = await getApi();
-        const stagedList = [];
-        for (const file of picked.slice(0, MAX_BULK_FILES)) {
-          const dataUrl = await new Promise((res) => {
-            const reader = new FileReader();
-            reader.onload = () => res(reader.result);
-            reader.readAsDataURL(file);
-          });
-          if (api && api.stage_uploaded_file) {
-            try {
-              const staged = await api.stage_uploaded_file(file.name, dataUrl, selectedTemplateId, false);
-              if (staged && staged.success && staged.filepath) {
-                stagedList.push(staged);
-                continue;
-              }
-            } catch (err) {
-              console.warn("stage_uploaded_file error:", err);
-            }
-          }
-          stagedList.push({ filepath: file.name, filename: file.name, size: file.size });
-        }
-        if (picked.length > MAX_BULK_FILES) {
-          logToConsole(`[Limit] Selected ${picked.length} files; capped at ${MAX_BULK_FILES} files max.`);
-        }
-        await applySelectedFiles(stagedList, appendBrowseMode);
-        e.target.value = "";
-      });
-
-      lucide.createIcons();
-    });
-
-    // =========================================================================
-    // COLLAPSIBLE WORKFLOW STEPS (Steps 1–3)
-    // =========================================================================
-    function setStepCollapsed(stepNum, collapsed) {
-      stepCollapsed[stepNum] = !!collapsed;
-      const body = document.getElementById(`step${stepNum}Body`);
-      const chev = document.getElementById(`step${stepNum}Chevron`);
-      const inlineSum = document.getElementById(`step${stepNum}SummaryInline`);
-      const editHint = document.getElementById(`step${stepNum}EditHint`);
-      const card = document.getElementById(`step${stepNum}Card`);
-
-      if (body) body.classList.toggle("hidden", !!collapsed);
-      if (chev) chev.style.transform = collapsed ? "rotate(180deg)" : "rotate(0deg)";
-      if (inlineSum) inlineSum.classList.toggle("hidden", !collapsed);
-      if (editHint) editHint.classList.toggle("hidden", !collapsed);
-      if (card) {
-        const trigger = card.querySelector('[role="button"]');
-        if (trigger) trigger.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      }
-      updateStepSummaries();
-    }
-
-    function toggleStepCollapse(stepNum) {
-      setStepCollapsed(stepNum, !stepCollapsed[stepNum]);
-    }
-
-    function updateStepSummaries() {
-      // Step 1 summary
-      const count = queuedFiles.length;
-      const b1 = document.getElementById("step1Badge");
-      const s1 = document.getElementById("step1SummaryInline");
-      if (count > 0) {
-        if (b1) {
-          b1.className = "step-badge is-done";
-          b1.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i>`;
-        }
-        if (s1) {
-          const first = queuedFiles[0].filename;
-          s1.innerText = count === 1
-            ? `✓ 1 file · ${first}`
-            : `✓ ${count} files · ${first} +${count - 1}`;
-        }
-      } else {
-        if (b1) {
-          b1.className = "step-badge";
-          b1.innerText = "1";
-        }
-        if (s1) s1.innerText = "No source selected";
-      }
-
-      // Step 2 summary
-      const outName = (document.getElementById("outputFileNameInput")?.value || "").trim();
-      const step2Complete = Boolean(currentSaveLocation) && (count > 1 || Boolean(outName));
-      const b2 = document.getElementById("step2Badge");
-      const s2 = document.getElementById("step2SummaryInline");
-      if (step2Complete) {
-        if (b2) {
-          b2.className = "step-badge is-done";
-          b2.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i>`;
-        }
-        if (s2) {
-          const folderTail = currentSaveLocation.split(/[\\/]/).filter(Boolean).pop() || currentSaveLocation;
-          s2.innerText = count > 1
-            ? `✓ ${folderTail} · ${outName ? outName + "_*.xlsx" : "Auto-named batch"}`
-            : `✓ ${folderTail} · ${outName.endsWith(".xlsx") ? outName : outName + ".xlsx"}`;
-        }
-      } else {
-        if (b2) {
-          b2.className = "step-badge";
-          b2.innerText = "2";
-        }
-        if (s2) s2.innerText = currentSaveLocation ? `${currentSaveLocation} · Filename needed` : "Configure destination";
-      }
-
-      // Step 3 summary (always valid since v45.1 is selected by default)
-      const t = TEMPLATES[selectedTemplateId] || TEMPLATES['v45'];
-      const s3 = document.getElementById("step3SummaryInline");
-      if (s3) {
-        s3.innerText = `✓ ${t.version} · ${t.name}`;
-      }
-      lucide.createIcons();
-    }
-
-    // =========================================================================
-    // RIGHT COLUMN: SLIM STATUS BANNER & TABS (Queue & Validation | Console)
-    // =========================================================================
-    function setStatusBanner(state, headline, subtext = "", showResultActions = false) {
-      const dot = document.getElementById("statusDot");
-      const hEl = document.getElementById("statusHeadline");
-      const sEl = document.getElementById("statusSubtext");
-      const act = document.getElementById("statusResultActions");
-
-      if (hEl) hEl.innerText = headline;
-      if (sEl) sEl.innerText = subtext;
-      if (act) act.classList.toggle("hidden", !showResultActions);
-
-      if (dot) {
-        dot.classList.remove("animate-pulse");
-        if (state === "success") dot.style.backgroundColor = "var(--success)";
-        else if (state === "warning") dot.style.backgroundColor = "var(--warning)";
-        else if (state === "error") dot.style.backgroundColor = "var(--error)";
-        else if (state === "processing") {
-          dot.style.backgroundColor = "var(--accent)";
-          dot.classList.add("animate-pulse");
-        } else {
-          dot.style.backgroundColor = "var(--text-muted)";
-        }
-      }
-    }
-
-    function switchRightTab(tab) {
-      activeRightTab = tab === "console" ? "console" : "queue";
-      const tQ = document.getElementById("rightTabQueue");
-      const tC = document.getElementById("rightTabConsole");
-      const pQ = document.getElementById("rightPaneQueue");
-      const pC = document.getElementById("rightPaneConsole");
-      const clrTxt = document.getElementById("btnRightActionClearText");
-
-      if (activeRightTab === "queue") {
-        tQ.style.borderColor = "var(--accent)";
-        tQ.style.color = "var(--text-primary)";
-        tQ.setAttribute("aria-selected", "true");
-        tC.style.borderColor = "transparent";
-        tC.style.color = "var(--text-secondary)";
-        tC.setAttribute("aria-selected", "false");
-        pQ.classList.remove("hidden");
-        pC.classList.add("hidden");
-        if (clrTxt) clrTxt.innerText = "Clear queue";
-      } else {
-        tC.style.borderColor = "var(--accent)";
-        tC.style.color = "var(--text-primary)";
-        tC.setAttribute("aria-selected", "true");
-        tQ.style.borderColor = "transparent";
-        tQ.style.color = "var(--text-secondary)";
-        tQ.setAttribute("aria-selected", "false");
-        pC.classList.remove("hidden");
-        pQ.classList.add("hidden");
-        if (clrTxt) clrTxt.innerText = "Clear log";
-      }
-      lucide.createIcons();
-    }
-
-    function handleRightTabClear() {
-      if (activeRightTab === "console") clearConsole();
-      else clearFileQueue();
-    }
-
-    function setValidationRow(prefix, status, detailText, chipText) {
-      const iconEl = document.getElementById(`${prefix}Icon`);
-      const detEl = document.getElementById(`${prefix}Detail`);
-      const chipEl = document.getElementById(`${prefix}Chip`);
-
-      if (detEl && detailText !== undefined) detEl.innerText = detailText;
-      if (chipEl && chipText !== undefined) chipEl.innerText = chipText;
-
-      if (status === "pass") {
-        if (iconEl) { iconEl.style.color = "var(--success)"; iconEl.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4"></i>`; }
-        if (chipEl) { chipEl.style.backgroundColor = "var(--accent-subtle)"; chipEl.style.color = "var(--success)"; }
-      } else if (status === "warn") {
-        if (iconEl) { iconEl.style.color = "var(--warning)"; iconEl.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4"></i>`; }
-        if (chipEl) { chipEl.style.backgroundColor = "rgba(251,191,36,0.14)"; chipEl.style.color = "var(--warning)"; }
-      } else if (status === "fail") {
-        if (iconEl) { iconEl.style.color = "var(--error)"; iconEl.innerHTML = `<i data-lucide="x-circle" class="w-4 h-4"></i>`; }
-        if (chipEl) { chipEl.style.backgroundColor = "rgba(248,113,113,0.14)"; chipEl.style.color = "var(--error)"; }
-      } else if (status === "running") {
-        if (iconEl) { iconEl.style.color = "var(--accent)"; iconEl.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>`; }
-        if (chipEl) { chipEl.style.backgroundColor = "var(--accent-subtle)"; chipEl.style.color = "var(--accent)"; }
-      } else {
-        if (iconEl) { iconEl.style.color = "var(--text-muted)"; iconEl.innerHTML = `<i data-lucide="circle-dashed" class="w-4 h-4"></i>`; }
-        if (chipEl) { chipEl.style.backgroundColor = "var(--disabled-bg)"; chipEl.style.color = "var(--text-muted)"; }
-      }
-      lucide.createIcons();
-    }
-
-    function resetValidationChecks() {
-      setValidationRow("valBalance", "pending", "Pending ingestion", "Pending");
-      setValidationRow("valMemo", "pending", "Strict blank rule (0 literal NULLs)", "Pending");
-      setValidationRow("valWorktag", "pending", "Spend Categories.xlsx (159 rules) · 3-digit CC", "Ready");
-      const overall = document.getElementById("validationOverallChip");
-      if (overall) {
-        overall.innerText = "Standby";
-        overall.style.backgroundColor = "var(--bg-input)";
-        overall.style.color = "var(--text-muted)";
-      }
-    }
-
-    // =========================================================================
-    // PRIMARY INGEST BUTTON STATES (Disabled | Ready + Glow | Running + Progress)
-    // =========================================================================
-    function onOutputFilenameInput() {
-      updateStepSummaries();
-      updateIngestButtonState();
-    }
-
-    function updateIngestButtonState(runningProgress = null) {
-      const btn = document.getElementById("btnProcess");
-      const txt = document.getElementById("btnProcessText");
-      const icon = document.getElementById("btnProcessIcon");
-      const fill = document.getElementById("ingestProgressFill");
-      const hint = document.getElementById("ingestHint");
-      if (!btn || !txt) return;
-
-      if (isIngestRunning) {
-        btn.disabled = true;
-        btn.classList.remove("is-disabled");
-        btn.classList.add("is-running");
-        const pct = runningProgress && runningProgress.total > 0
-          ? Math.max(8, Math.round((runningProgress.current / runningProgress.total) * 100))
-          : 35;
-        if (fill) fill.style.width = `${pct}%`;
-        if (icon) icon.setAttribute("data-lucide", "loader-2");
-        if (runningProgress && runningProgress.total > 1) {
-          txt.innerText = `Processing ${runningProgress.current} of ${runningProgress.total}…`;
-        } else {
-          txt.innerText = (runningProgress && runningProgress.label) || "Processing 1 of 1…";
-        }
-        if (hint) hint.innerText = "Mapping accounts, validating balances, and writing Workday EIB workbook…";
-        lucide.createIcons();
-        const icEl = document.getElementById("btnProcessIcon");
-        if (icEl) icEl.classList.add("animate-spin");
-        return;
-      }
-
-      if (fill) fill.style.width = "0%";
-      btn.classList.remove("is-running");
-      if (icon) {
-        icon.classList.remove("animate-spin");
-        icon.setAttribute("data-lucide", "play");
-      }
-
-      const count = queuedFiles.length;
-      const outName = (document.getElementById("outputFileNameInput")?.value || "").trim();
-      const canAutoFabric = count === 0 && currentSourceInputMode === "fabric" && fabricStatus && fabricStatus.configured;
-
-      if (count === 0 && !canAutoFabric) {
-        btn.disabled = true;
-        btn.classList.add("is-disabled");
-        txt.innerText = "Select a source file to continue";
-        if (hint) {
-          hint.innerHTML = currentSourceInputMode === "fabric"
-            ? "Configure your Fabric endpoint and click Fetch from Fabric in Step 1."
-            : `Choose a local <span class="mono">.xlsx</span> / <span class="mono">.csv</span> file or query Microsoft Fabric in Step 1.`;
-        }
-      } else if (count === 1 && !outName) {
-        btn.disabled = true;
-        btn.classList.add("is-disabled");
-        txt.innerText = "Enter an output filename to continue";
-        if (hint) hint.innerText = "Type your desired output filename in Step 2 (e.g. Workday_Journal_2026_P01).";
-      } else {
-        btn.disabled = false;
-        btn.classList.remove("is-disabled");
-        if (canAutoFabric) {
-          txt.innerText = "Query Fabric & Generate EIB Spreadsheet";
-          if (hint) hint.innerText = "Runs the selected OneView-Prod wh_oneview query and generates the Workday EIB workbook.";
-        } else if (count > 1) {
-          txt.innerText = `Ingest & Generate ${count} EIB Spreadsheets`;
-          if (hint) hint.innerText = `Ready to batch-process ${count} files into ${selectedTemplateVersion}.`;
-        } else {
-          txt.innerText = "Ingest & Generate EIB Spreadsheet";
-          if (hint) hint.innerText = `Ready · ${selectedTemplateVersion} · ${isClaudeAiActive ? "Claude AI Agent" : "Local Rule Engine"}`;
-        }
-      }
-      lucide.createIcons();
-    }
-
-    // =========================================================================
-    // MICROSOFT FABRIC (OneView-Prod > wh_oneview) CONNECTOR
-    // =========================================================================
-    async function initFabricConnector() {
-      try {
-        const api = await getApi();
-        if (!api || !api.get_fabric_status) return;
-        const st = await api.get_fabric_status();
-        if (st && st.success) {
-          fabricStatus = st;
-          applyFabricStatusUI(st);
-        }
-      } catch (err) {
-        console.warn("initFabricConnector error:", err);
-      }
-      onFabricParamsChange();
-    }
-
-    function applyFabricStatusUI(st) {
-      const wsLbl = document.getElementById("fabricWorkspaceLabel");
-      const dbLbl = document.getElementById("fabricDatabaseLabel");
-      const badge = document.getElementById("fabricConnBadge");
-      const srvIn = document.getElementById("fabricServerInput");
-      const dbIn = document.getElementById("fabricDatabaseInput");
-      const authSel = document.getElementById("fabricAuthSelect");
-      const usrIn = document.getElementById("fabricUserInput");
-      const secIn = document.getElementById("fabricSecretInput");
-      const box = document.getElementById("fabricSettingsBox");
-
-      if (wsLbl && st.workspace) wsLbl.innerText = st.workspace;
-      if (dbLbl && st.database) dbLbl.innerText = st.database;
-      if (srvIn && st.server) srvIn.value = st.server;
-      if (dbIn && st.database) dbIn.value = st.database;
-      if (authSel && st.auth_mode) authSel.value = st.auth_mode;
-      if (usrIn && st.username) usrIn.value = st.username;
-      if (secIn) {
-        secIn.value = "";
-        secIn.placeholder = st.has_secret ? "Secret saved (leave blank to keep)" : "Enter secret…";
-      }
-      onFabricAuthModeChange();
-
-      if (badge) {
-        if (st.configured) {
-          badge.innerText = st.odbc_driver ? "Ready (ODBC OK)" : "No ODBC driver";
-          badge.style.backgroundColor = st.odbc_driver ? "var(--accent-subtle)" : "rgba(248,113,113,0.14)";
-          badge.style.color = st.odbc_driver ? "var(--success)" : "var(--error)";
-          if (box) box.classList.add("hidden");
-        } else {
-          badge.innerText = "Endpoint not set";
-          badge.style.backgroundColor = "rgba(251,191,36,0.12)";
-          badge.style.color = "var(--warning)";
-          if (box) box.classList.remove("hidden");
-        }
-      }
-      updateIngestButtonState();
-    }
-
-    function switchSourceInputMode(mode) {
-      currentSourceInputMode = mode === "fabric" ? "fabric" : "upload";
-      const tabUp = document.getElementById("tabSourceUpload");
-      const tabFab = document.getElementById("tabSourceFabric");
-      const paneUp = document.getElementById("sourceUploadPane");
-      const paneFab = document.getElementById("sourceFabricPane");
-
-      if (currentSourceInputMode === "fabric") {
-        tabUp.style.backgroundColor = "transparent";
-        tabUp.style.color = "var(--text-secondary)";
-        tabFab.style.backgroundColor = "var(--bg-card)";
-        tabFab.style.color = "var(--text-primary)";
-        paneUp.classList.add("hidden");
-        paneFab.classList.remove("hidden");
-      } else {
-        tabUp.style.backgroundColor = "var(--bg-card)";
-        tabUp.style.color = "var(--text-primary)";
-        tabFab.style.backgroundColor = "transparent";
-        tabFab.style.color = "var(--text-secondary)";
-        paneUp.classList.remove("hidden");
-        paneFab.classList.add("hidden");
-      }
-      updateIngestButtonState();
-      lucide.createIcons();
-    }
-
-    function toggleFabricSettings() {
-      const box = document.getElementById("fabricSettingsBox");
-      if (box) box.classList.toggle("hidden");
-    }
-
-    function onFabricAuthModeChange() {
-      const auth = document.getElementById("fabricAuthSelect")?.value || "ActiveDirectoryInteractive";
-      const lbl = document.getElementById("fabricUserLabel");
-      const usr = document.getElementById("fabricUserInput");
-      const secGrp = document.getElementById("fabricSecretGroup");
-
-      if (auth === "ActiveDirectoryServicePrincipal") {
-        if (lbl) lbl.innerText = "App Client ID";
-        if (usr) usr.placeholder = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-        if (secGrp) secGrp.classList.remove("hidden");
-      } else if (auth === "SqlPassword") {
-        if (lbl) lbl.innerText = "SQL username";
-        if (usr) usr.placeholder = "sql_username";
-        if (secGrp) secGrp.classList.remove("hidden");
-      } else if (auth === "ActiveDirectoryIntegrated") {
-        if (lbl) lbl.innerText = "Windows SSO";
-        if (usr) usr.placeholder = "(Automatic)";
-        if (secGrp) secGrp.classList.add("hidden");
-      } else {
-        if (lbl) lbl.innerText = "User email (optional)";
-        if (usr) usr.placeholder = "name@company.com";
-        if (secGrp) secGrp.classList.add("hidden");
-      }
-    }
-
-    function showFabricSettingsMsg(text, isError = false) {
-      const el = document.getElementById("fabricSettingsMsg");
-      if (!el) return;
-      el.innerText = text;
-      el.classList.remove("hidden");
-      el.style.backgroundColor = isError ? "rgba(248,113,113,0.12)" : "var(--accent-subtle)";
-      el.style.borderColor = isError ? "rgba(248,113,113,0.35)" : "rgba(16,185,129,0.35)";
-      el.style.color = isError ? "var(--error)" : "var(--success)";
-    }
-
-    async function saveFabricSettings() {
-      const api = await getApi();
-      if (!api || !api.set_fabric_config) return false;
-      const server = document.getElementById("fabricServerInput")?.value.trim() || "";
-      const database = document.getElementById("fabricDatabaseInput")?.value.trim() || "wh_oneview";
-      const auth_mode = document.getElementById("fabricAuthSelect")?.value || "ActiveDirectoryInteractive";
-      const username = document.getElementById("fabricUserInput")?.value.trim() || "";
-      const rawSec = document.getElementById("fabricSecretInput")?.value.trim() || "";
-      const secret = rawSec ? rawSec : (fabricStatus && fabricStatus.has_secret ? "__UNCHANGED__" : "");
-
-      const res = await api.set_fabric_config(server, database, "OneView-Prod", auth_mode, username, secret);
-      if (res && res.success) {
-        fabricStatus = res.status;
-        applyFabricStatusUI(res.status);
-        showFabricSettingsMsg("Fabric settings saved locally in fabric_config.json.", false);
-        logToConsole(`[Fabric] Saved connection config: ${database} @ ${server || "(blank)"} (${auth_mode})`);
-        return true;
-      } else {
-        showFabricSettingsMsg((res && res.error) || "Failed to save Fabric settings.", true);
-        return false;
-      }
-    }
-
-    async function testFabricConn() {
-      await saveFabricSettings();
-      const btn = document.getElementById("btnTestFabric");
-      const api = await getApi();
-      if (!api || !api.test_fabric_connection) return;
-
-      if (btn) { btn.disabled = true; btn.innerText = "Connecting…"; }
-      showFabricSettingsMsg("Connecting to Microsoft Fabric (complete Microsoft sign-in if browser opens)…", false);
-      logToConsole("[Fabric] Testing connection to OneView-Prod > wh_oneview…");
-
-      try {
-        const res = await api.test_fabric_connection();
-        if (res && res.success) {
-          showFabricSettingsMsg(`Connected: ${res.message}${res.user ? " · " + res.user : ""}`, false);
-          logToConsole(`[Fabric] Connection OK: ${res.message}`);
-          const badge = document.getElementById("fabricConnBadge");
-          if (badge) {
-            badge.innerText = "Connected";
-            badge.style.backgroundColor = "var(--accent-subtle)";
-            badge.style.color = "var(--success)";
-          }
-        } else {
-          showFabricSettingsMsg(`Connection failed: ${(res && res.error) || "Unknown error"}`, true);
-          logToConsole(`[ERROR] Fabric connection failed: ${(res && res.error) || "Unknown error"}`);
-        }
-      } catch (err) {
-        showFabricSettingsMsg(`Error: ${err.message}`, true);
-      } finally {
-        if (btn) { btn.disabled = false; btn.innerText = "Test Connection"; }
-      }
-    }
-
-    async function loadFabricCompanies() {
-      const btn = document.getElementById("btnRefreshCompanies");
-      const api = await getApi();
-      if (!api || !api.fetch_fabric_companies) return;
-      if (btn) btn.disabled = true;
-      logToConsole("[Fabric] Syncing company list from [gold].[DimCompany]…");
-      try {
-        const res = await api.fetch_fabric_companies();
-        if (res && res.success && Array.isArray(res.companies) && res.companies.length > 0) {
-          const sel = document.getElementById("fabricCompanySelect");
-          if (sel) {
-            const prevVal = sel.value;
-            sel.innerHTML = res.companies.map(c =>
-              `<option value="${c.company_key}|${c.company_code}">${c.label}</option>`
-            ).join("") + `<option value="custom">Custom key / code…</option>`;
-            if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
-          }
-          onFabricParamsChange();
-          logToConsole(`[Fabric] Loaded ${res.companies.length} companies from [gold].[DimCompany].`);
-        } else {
-          logToConsole(`[ERROR] Could not sync DimCompany: ${(res && res.error) || "Check connection."}`);
-        }
-      } catch (err) {
-        logToConsole(`[ERROR] Fabric sync error: ${err.message}`);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }
-
-    function onFabricFromPeriodChange() {
-      const fromSel = document.getElementById("fabricFromPeriodSelect");
-      const toSel = document.getElementById("fabricToPeriodSelect");
-      if (fromSel && toSel) toSel.value = fromSel.value;
-      onFabricParamsChange();
-    }
-
-    function getSelectedFabricParams() {
-      const compVal = document.getElementById("fabricCompanySelect")?.value || "1|01";
-      let companyKey = 1;
-      let companyCode = "01";
-      if (compVal === "custom") {
-        companyKey = parseInt(document.getElementById("fabricCustomKeyInput")?.value || "1", 10) || 1;
-        companyCode = (document.getElementById("fabricCustomCodeInput")?.value || "01").trim().padStart(2, "0").slice(0, 2);
-      } else {
-        const parts = compVal.split("|");
-        companyKey = parseInt(parts[0], 10) || 1;
-        companyCode = (parts[1] || "01").trim().padStart(2, "0").slice(0, 2);
-      }
-      const year = parseInt(document.getElementById("fabricYearSelect")?.value || "2026", 10) || 2026;
-      const fromPeriod = parseInt(document.getElementById("fabricFromPeriodSelect")?.value || "1", 10) || 1;
-      const toPeriod = parseInt(document.getElementById("fabricToPeriodSelect")?.value || String(fromPeriod), 10) || fromPeriod;
-      return {
-        companyKey, companyCode,
-        fromYear: year, fromPeriod,
-        toYear: year, toPeriod,
-        fromFyp: year * 100 + fromPeriod,
-        toFyp: year * 100 + toPeriod
-      };
-    }
-
-    function onFabricParamsChange() {
-      const compVal = document.getElementById("fabricCompanySelect")?.value || "1|01";
-      const customRow = document.getElementById("fabricCustomCompanyRow");
-      if (customRow) customRow.classList.toggle("hidden", compVal !== "custom");
-      const p = getSelectedFabricParams();
-      const prev = document.getElementById("fabricParamPreview");
-      if (prev) prev.innerText = `@CompanyKey=${p.companyKey} · @CompanyCode='${p.companyCode}' · ${p.fromFyp}–${p.toFyp}`;
-    }
-
-    async function runFabricQuery(appendToQueue = false) {
-      const api = await getApi();
-      if (!api || !api.query_fabric_journal) {
-        logToConsole("[ERROR] Microsoft Fabric query bridge is unavailable.");
-        return false;
-      }
-
-      const srvVal = document.getElementById("fabricServerInput")?.value.trim() || "";
-      if (!srvVal && (!fabricStatus || !fabricStatus.configured)) {
-        const box = document.getElementById("fabricSettingsBox");
-        if (box) box.classList.remove("hidden");
-        showFabricSettingsMsg("Paste your wh_oneview SQL connection string first.", true);
-        return false;
-      }
-      if (srvVal && (!fabricStatus || fabricStatus.server !== srvVal)) {
-        await saveFabricSettings();
-      }
-
-      const p = getSelectedFabricParams();
-      if (p.fromFyp > p.toFyp) {
-        logToConsole(`[ERROR] From Period (${p.fromFyp}) cannot be greater than To Period (${p.toFyp}).`);
-        return false;
-      }
-
-      const btn = document.getElementById("btnFetchFabric");
-      const btnText = document.getElementById("btnFetchFabricText");
-      const btnAdd = document.getElementById("btnAddFabricQuery");
-      if (btn) btn.disabled = true;
-      if (btnAdd) btnAdd.disabled = true;
-      if (btnText) btnText.innerText = "Querying…";
-      setStatusBanner("processing", "Querying Fabric…", `LE${p.companyCode} · ${p.fromFyp}–${p.toFyp}`, false);
-      logToConsole(`\n[Fabric] Running OneView-Prod > wh_oneview query: LE${p.companyCode} (Key=${p.companyKey}), ${p.fromFyp}..${p.toFyp}…`);
-
-      try {
-        const res = await api.query_fabric_journal(
-          p.companyKey, p.companyCode, p.fromYear, p.fromPeriod, p.toYear, p.toPeriod, selectedTemplateId
-        );
-        if (!res || !res.success) {
-          const msg = (res && res.error) || "Fabric query returned no data.";
-          logToConsole(`[ERROR] Fabric query: ${msg}`);
-          setStatusBanner("error", "Query failed", msg, false);
-          return false;
-        }
-
-        const entry = {
-          filepath: res.filepath,
-          filename: res.filename,
-          size: res.size || 0,
-          total_rows: res.total_rows,
-          total_journals: res.total_journals,
-          format: "FABRIC",
-          auto_discovered_mappings: res.auto_discovered_mappings || [],
-          intercompany_source_col: res.intercompany_source_col,
-          unmapped_populated_columns: res.unmapped_populated_columns || [],
-          status: "ready",
-          error: null
-        };
-
-        await applySelectedFiles([entry], !!appendToQueue);
-
-        const outInput = document.getElementById("outputFileNameInput");
-        if (outInput && queuedFiles.length === 1 && !outInput.value.trim() && res.suggested_output_name) {
-          outInput.value = res.suggested_output_name;
-        }
-
-        setStepCollapsed(1, true);
-        setStatusBanner("ready", "Ready", `Fetched ${res.total_rows} rows from wh_oneview (${res.elapsed_seconds}s)`, false);
-        logToConsole(`[Fabric] Fetched ${res.total_rows} line(s) across ${res.total_journals} journal(s) in ${res.elapsed_seconds}s.`);
-        updateStepSummaries();
-        updateIngestButtonState();
-        return true;
-      } catch (err) {
-        logToConsole(`[ERROR] Fabric query: ${err.message}`);
-        setStatusBanner("error", "Query error", err.message, false);
-        return false;
-      } finally {
-        if (btn) btn.disabled = false;
-        if (btnAdd) btnAdd.disabled = false;
-        if (btnText) btnText.innerText = "Fetch from Fabric";
-      }
-    }
-
-    // =========================================================================
-    // ENGINE & CLAUDE AI CONFIGURATION MODAL
-    // =========================================================================
-    let selectedEngineMode = "local";
-
-    function openEngineConfigModal() {
-      const modal = document.getElementById("engineConfigModal");
-      const keyInput = document.getElementById("claudeApiKeyInput");
-      const modelSelect = document.getElementById("modalClaudeModelSelect");
-      const resBox = document.getElementById("modalTestResult");
-      if (resBox) resBox.className = "hidden";
-
-      selectEngineMode(isClaudeAiActive ? "claude" : "local");
-
-      if (modelSelect && claudeAgentStatus && claudeAgentStatus.model) {
-        modelSelect.value = claudeAgentStatus.model;
-      }
-      const keyStatus = document.getElementById("modalKeyStatus");
-      if (keyStatus) {
-        if (claudeAgentStatus && claudeAgentStatus.has_key) {
-          keyStatus.innerText = claudeAgentStatus.masked_key || "Configured";
-          keyStatus.style.color = "var(--success)";
-        } else {
-          keyStatus.innerText = "Not configured";
-          keyStatus.style.color = "var(--text-muted)";
-        }
-      }
-      if (keyInput) keyInput.value = "";
-      if (modal) modal.classList.remove("hidden");
-      lucide.createIcons();
-    }
-
-    function closeEngineConfigModal() {
-      const modal = document.getElementById("engineConfigModal");
-      if (modal) modal.classList.add("hidden");
-    }
-
-    function selectEngineMode(mode) {
-      selectedEngineMode = mode;
-      const radioLocal = document.getElementById("radioEngineLocal");
-      const radioClaude = document.getElementById("radioEngineClaude");
-      const cardLocal = document.getElementById("engineCardLocal");
-      const cardClaude = document.getElementById("engineCardClaude");
-      const claudeSection = document.getElementById("claudeOptionsSection");
-
-      if (mode === "claude") {
-        if (radioClaude) radioClaude.checked = true;
-        if (radioLocal) radioLocal.checked = false;
-        cardClaude?.classList.add("is-selected");
-        cardLocal?.classList.remove("is-selected");
-        claudeSection?.classList.remove("opacity-45", "pointer-events-none");
-      } else {
-        if (radioLocal) radioLocal.checked = true;
-        if (radioClaude) radioClaude.checked = false;
-        cardLocal?.classList.add("is-selected");
-        cardClaude?.classList.remove("is-selected");
-        claudeSection?.classList.add("opacity-45", "pointer-events-none");
-      }
-    }
-
-    function updateTopEngineBadge() {
-      const icon = document.getElementById("topEngineIcon");
-      const name = document.getElementById("topEngineName");
-      const dot = document.getElementById("topEngineDot");
-      if (!name || !dot) return;
-
-      if (isClaudeAiActive) {
-        const modelName = (claudeAgentStatus && claudeAgentStatus.model) ? claudeAgentStatus.model : "claude-sonnet-5-5";
-        let shortModel = "Claude AI";
-        if (modelName.includes("sonnet")) shortModel = "Claude Sonnet 5.5";
-        else if (modelName.includes("haiku")) shortModel = "Claude Haiku 5.5";
-        else if (modelName.includes("opus")) shortModel = "Claude Opus 5.5";
-        else if (modelName.includes("fable")) shortModel = "Claude Fable 5.2";
-
-        if (icon) {
-          icon.style.backgroundColor = "rgba(129, 140, 248, 0.16)";
-          icon.style.color = "#A5B4FC";
-          icon.innerHTML = `<i data-lucide="bot" class="w-3.5 h-3.5"></i>`;
-        }
-        name.innerText = shortModel;
-        dot.style.backgroundColor = "#818CF8";
-      } else {
-        if (icon) {
-          icon.style.backgroundColor = "var(--accent-subtle)";
-          icon.style.color = "var(--success)";
-          icon.innerHTML = `<i data-lucide="cpu" class="w-3.5 h-3.5"></i>`;
-        }
-        name.innerText = "Local Rule Engine";
-        dot.style.backgroundColor = "var(--success)";
-      }
-      updateIngestButtonState();
-      lucide.createIcons();
-    }
-
-    function toggleApiKeyVisibility() {
-      const input = document.getElementById("claudeApiKeyInput");
-      const icon = document.getElementById("eyeIcon");
-      if (!input) return;
-      input.type = input.type === "password" ? "text" : "password";
-      if (icon) icon.setAttribute("data-lucide", input.type === "password" ? "eye" : "eye-off");
-      lucide.createIcons();
-    }
-
-    async function initClaudeAgent() {
-      const api = await getApi();
-      if (!api || !api.get_claude_status) return;
-      try {
-        const res = await api.get_claude_status();
-        claudeAgentStatus = res;
-        const modelSelect = document.getElementById("modalClaudeModelSelect");
-        if (modelSelect && res.model) modelSelect.value = res.model;
-
-        if (res && res.has_key) {
-          isClaudeAiActive = true;
-          logToConsole(`[Engine] Claude AI Agent active (Model: ${res.model || "claude-sonnet-5-5"} | Skill: workday-eib-mapper)`);
-        } else {
-          isClaudeAiActive = false;
-          logToConsole(`[Engine] Local Rule Engine active (100% offline).`);
-        }
-        updateTopEngineBadge();
-      } catch (e) {
-        console.warn("initClaudeAgent error:", e);
-      }
-    }
-
-    async function testClaudeFromModal() {
-      const resBox = document.getElementById("modalTestResult");
-      const keyVal = (document.getElementById("claudeApiKeyInput")?.value || "").trim();
-      const modelVal = document.getElementById("modalClaudeModelSelect")?.value || "claude-sonnet-5-5";
-
-      resBox.classList.remove("hidden");
-      resBox.style.backgroundColor = "var(--bg-input)";
-      resBox.style.color = "var(--text-secondary)";
-      resBox.innerText = "Connecting to Anthropic API…";
-
-      const api = await getApi();
-      if (!api) { resBox.innerText = "Desktop bridge not ready."; return; }
-      if (keyVal) await api.set_claude_config(keyVal, modelVal);
-
-      try {
-        const res = await api.test_claude_connection();
-        if (res && res.success) {
-          resBox.style.backgroundColor = "var(--accent-subtle)";
-          resBox.style.color = "var(--success)";
-          resBox.innerText = `Connected to ${res.model} (${res.message || "READY"})`;
-          const ks = document.getElementById("modalKeyStatus");
-          if (ks) { ks.innerText = "Verified active"; ks.style.color = "var(--success)"; }
-        } else {
-          resBox.style.backgroundColor = "rgba(248,113,113,0.14)";
-          resBox.style.color = "var(--error)";
-          resBox.innerText = `Failed: ${(res && res.error) || "Check API key"}`;
-        }
-      } catch (e) {
-        resBox.style.backgroundColor = "rgba(248,113,113,0.14)";
-        resBox.style.color = "var(--error)";
-        resBox.innerText = `Error: ${e.message}`;
-      }
-    }
-
-    async function saveEngineConfigModal() {
-      const keyVal = (document.getElementById("claudeApiKeyInput")?.value || "").trim();
-      const modelVal = document.getElementById("modalClaudeModelSelect")?.value || "claude-sonnet-5-5";
-      const api = await getApi();
-
-      if (selectedEngineMode === "claude") {
-        if (api && api.set_claude_config) await api.set_claude_config(keyVal || null, modelVal);
-        if (api && api.get_claude_status) claudeAgentStatus = await api.get_claude_status();
-        if (!claudeAgentStatus || !claudeAgentStatus.has_key) {
-          alert("Please enter a valid Anthropic API key to enable Claude AI Agent mode.");
-          return;
-        }
-        isClaudeAiActive = true;
-        logToConsole(`[Engine] Switched to Claude AI Agent (${modelVal}).`);
-      } else {
-        isClaudeAiActive = false;
-        if (modelVal && api && api.set_claude_config) await api.set_claude_config(null, modelVal);
-        logToConsole(`[Engine] Switched to Local Rule Engine (offline).`);
-      }
-      updateTopEngineBadge();
-      closeEngineConfigModal();
-      renderFileQueueUI();
-    }
-
-    // =========================================================================
-    // FILE SELECTION, QUEUE & VALIDATION PANEL RENDERING
-    // =========================================================================
-    async function loadDefaultPaths() {
-      document.getElementById("sourcePathInput").value = "";
-      try {
-        const api = await getApi();
-        if (api && api.get_default_paths) {
-          const data = await api.get_default_paths();
-          currentSaveLocation = data.default_output_dir || "output";
-          document.getElementById("saveLocationInput").value = currentSaveLocation;
-          logToConsole(`[Init] Default save destination: ${currentSaveLocation}`);
-          return;
-        }
-      } catch (err) {
-        console.warn("loadDefaultPaths error:", err);
-      }
-      currentSaveLocation = "output";
-      document.getElementById("saveLocationInput").value = "output";
-    }
-
-    function logSchemaDiscovery(meta, prefixLabel = "") {
-      if (!meta) return;
-      const prefix = prefixLabel ? `[Schema:${prefixLabel}]` : "[Schema]";
-      if (meta.intercompany_source_col) {
-        logToConsole(`${prefix} Intercompany Affiliate matched '${meta.intercompany_source_col}' -> Col AC (underscores removed).`);
-      }
-      const autos = meta.auto_discovered_mappings || [];
-      if (autos.length > 0) {
-        logToConsole(`${prefix} Auto-discovered ${autos.length} extra column mapping(s).`);
-      }
-    }
-
-    function renderFileQueueUI() {
-      const count = queuedFiles.length;
-      const badge = document.getElementById("bulkCountBadge");
-      const tabBadge = document.getElementById("rightTabQueueCount");
-      const btnAdd = document.getElementById("btnAddMoreFiles");
-      const btnClear = document.getElementById("btnClearAllFiles");
-      const pathInput = document.getElementById("sourcePathInput");
-      const rightList = document.getElementById("rightQueueList");
-      const queueMeta = document.getElementById("queueMetaSummary");
-      const outLabel = document.getElementById("outputFileNameLabel");
-      const outBadge = document.getElementById("outputNameModeBadge");
-      const outInput = document.getElementById("outputFileNameInput");
-
-      if (badge) {
-        badge.innerText = `${count} / ${MAX_BULK_FILES} queued`;
-        badge.style.backgroundColor = count > 0 ? "var(--accent-subtle)" : "var(--bg-input)";
-        badge.style.color = count > 0 ? "var(--success)" : "var(--text-secondary)";
-        badge.style.borderColor = count > 0 ? "rgba(16,185,129,0.35)" : "var(--border)";
-      }
-      if (tabBadge) tabBadge.innerText = String(count);
-
-      if (btnAdd) btnAdd.classList.toggle("hidden", !(count >= 1 && count < MAX_BULK_FILES));
-      if (btnClear) btnClear.classList.toggle("hidden", count === 0);
-
-      if (count === 0) {
-        currentSourcePath = "";
-        currentSourceFilename = "";
-        pathInput.value = "";
-        if (queueMeta) queueMeta.innerText = "No files queued";
-        if (outLabel) outLabel.innerText = "Output filename";
-        if (outBadge) outBadge.innerText = ".xlsx auto-appended";
-        if (outInput) outInput.placeholder = "Workday_Journal_2026_P01";
-        if (rightList) {
-          rightList.innerHTML = `
-            <div class="h-full min-h-[140px] rounded-lg border border-dashed flex flex-col items-center justify-center text-center p-6 gap-2" style="border-color: var(--border); background-color: var(--bg-input);">
-              <i data-lucide="file-spreadsheet" class="w-6 h-6" style="color: var(--text-muted);"></i>
-              <div class="text-[13px] font-medium" style="color: var(--text-secondary);">No source files queued yet</div>
-              <div class="text-[12px]" style="color: var(--text-muted);">Upload 1–12 files or query Microsoft Fabric in Step 1 to inspect schemas and run validation.</div>
-            </div>
-          `;
-        }
-      } else {
-        const totalRows = queuedFiles.reduce((acc, f) => acc + (f.total_rows || 0), 0);
-        currentSourcePath = queuedFiles[0].filepath;
-        currentSourceFilename = count === 1 ? queuedFiles[0].filename : `${count} files queued`;
-        pathInput.value = count === 1 ? queuedFiles[0].filepath : `${count} files selected (${totalRows} total rows)`;
-
-        if (queueMeta) {
-          queueMeta.innerText = totalRows > 0 ? `${count} file${count > 1 ? "s" : ""} · ${totalRows.toLocaleString()} rows` : `${count} file${count > 1 ? "s" : ""} · inspecting…`;
-        }
-
-        if (count === 1) {
-          if (outLabel) outLabel.innerText = "Output filename";
-          if (outBadge) outBadge.innerText = ".xlsx auto-appended";
-          if (outInput) outInput.placeholder = "Workday_Journal_2026_P01";
-        } else {
-          if (outLabel) outLabel.innerText = "Bulk output prefix (optional)";
-          if (outBadge) outBadge.innerText = "Optional prefix";
-          if (outInput) outInput.placeholder = `Leave blank for <source>_${selectedTemplateVersion}.xlsx`;
-        }
-
-        if (rightList) {
-          rightList.innerHTML = queuedFiles.map((f, idx) => {
-            const autoCount = (f.auto_discovered_mappings || []).length + (f.intercompany_source_col ? 1 : 0);
-            const rowsChip = f.total_rows !== undefined && f.total_rows !== null
-              ? `<span class="badge-pill mono" style="background-color: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);">${f.total_rows.toLocaleString()} rows</span>`
-              : `<span class="badge-pill" style="background-color: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted);">Inspecting…</span>`;
-
-            const schemaChip = f.total_rows !== undefined && f.total_rows !== null
-              ? `<span class="badge-pill" style="background-color: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);">${f.format || "XLSX"} · +${autoCount} cols</span>`
-              : "";
-
-            let stateChip = `<span class="badge-pill" style="background-color: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted);">Ready</span>`;
-            if (f.status === "processing") {
-              stateChip = `<span class="badge-pill" style="background-color: var(--accent-subtle); color: var(--accent);">Processing…</span>`;
-            } else if (f.status === "done") {
-              stateChip = `<span class="badge-pill" style="background-color: var(--accent-subtle); color: var(--success);">Passed</span>`;
-            } else if (f.status === "error") {
-              stateChip = `<span class="badge-pill" style="background-color: rgba(248,113,113,0.14); color: var(--error);" title="${(f.error || '').replace(/"/g, '&quot;')}">Error</span>`;
-            }
-
-            const errLine = f.status === "error" && f.error
-              ? `<div class="text-[12px] mt-1.5 break-words" style="color: var(--error);">${f.error}</div>`
-              : "";
-
-            return `
-              <div class="p-3 rounded-lg space-y-2" style="background-color: var(--bg-input); border: 1px solid ${f.status === 'error' ? 'rgba(248,113,113,0.4)' : f.status === 'done' ? 'rgba(16,185,129,0.35)' : 'var(--border)'};">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="mono text-[12px] font-semibold" style="color: var(--text-muted);">${idx + 1}.</span>
-                    <span class="mono text-[12.5px] font-medium truncate" style="color: var(--text-primary);" title="${f.filepath}">${f.filename}</span>
-                  </div>
-                  <button type="button" onclick="removeQueuedFile(${idx})" class="btn-tertiary p-1" title="Remove file" aria-label="Remove ${f.filename}">
-                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                  </button>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  ${schemaChip}
-                  ${rowsChip}
-                  ${stateChip}
-                </div>
-                ${errLine}
-              </div>
-            `;
-          }).join("");
-        }
-      }
-
-      updateStepSummaries();
-      updateIngestButtonState();
-      lucide.createIcons();
-    }
-
-    function removeQueuedFile(index) {
-      queuedFiles.splice(index, 1);
-      if (queuedFiles.length === 0) {
-        setStepCollapsed(1, false);
-        resetValidationChecks();
-        setStatusBanner("ready", "Ready", "Waiting for source files", false);
-      }
-      renderFileQueueUI();
-    }
-
-    function clearFileQueue() {
-      queuedFiles = [];
-      hasSuccessfulRun = false;
-      setStepCollapsed(1, false);
-      resetValidationChecks();
-      setStatusBanner("ready", "Ready", "Waiting for source files", false);
-      renderFileQueueUI();
-      logToConsole("[Queue] Cleared file queue.");
-    }
-
-    async function applySelectedFiles(items, append = false) {
-      let next = append ? [...queuedFiles] : [];
-      for (const item of items) {
-        if (next.length >= MAX_BULK_FILES) {
-          logToConsole(`[ERROR] Bulk limit reached: max ${MAX_BULK_FILES} files per batch.`);
-          break;
-        }
-        if (!next.some(existing => existing.filepath === item.filepath)) {
-          next.push({ ...item, status: item.status || "ready", error: null });
-        }
-      }
-      queuedFiles = next;
-      hasSuccessfulRun = false;
-      resetValidationChecks();
-      setStatusBanner("ready", "Ready", `${queuedFiles.length} file${queuedFiles.length > 1 ? "s" : ""} queued`, false);
-      renderFileQueueUI();
-
-      // Auto-suggest output filename for single file if output box is blank
-      const outInput = document.getElementById("outputFileNameInput");
-      if (queuedFiles.length === 1 && outInput && !outInput.value.trim()) {
-        const stem = queuedFiles[0].filename.replace(/\.[^.]+$/, "");
-        outInput.value = `${stem}_${selectedTemplateVersion}`;
-        updateStepSummaries();
-        updateIngestButtonState();
-      }
-
-      // Collapse Step 1 to clean one-line summary once files are selected
-      if (queuedFiles.length > 0 && !append) {
-        setStepCollapsed(1, true);
-      }
-
-      items.forEach(item => {
-        logToConsole(`[Source] Loaded: ${item.filename}`);
-        logSchemaDiscovery(item, item.filename);
-      });
-    }
-
-    async function inspectQueuedFilesDetails(items) {
-      const api = await getApi();
-      if (!api || !api.inspect_source_file) return;
-      for (const item of items) {
-        try {
-          const info = await api.inspect_source_file(item.filepath, selectedTemplateId, false);
-          if (info && info.success) {
-            const target = queuedFiles.find(f => f.filepath === item.filepath);
-            if (target) {
-              target.total_rows = info.total_rows;
-              target.total_journals = info.total_journals;
-              target.format = info.format || target.format;
-              target.size = info.size || target.size;
-              target.auto_discovered_mappings = info.auto_discovered_mappings || [];
-              target.intercompany_source_col = info.intercompany_source_col;
-              target.unmapped_populated_columns = info.unmapped_populated_columns || [];
-              renderFileQueueUI();
-              logToConsole(`[Source] Inspected ${target.filename}: ${target.total_rows ?? "?"} lines, ${target.total_journals ?? 1} journals.`);
-              logSchemaDiscovery(target, target.filename);
-            }
-          }
-        } catch (err) {
-          console.warn("Background inspect error:", err);
-        }
-      }
-    }
-
-    async function browseSourceFile(append = false) {
-      appendBrowseMode = !!append;
-      const api = await getApi();
-      if (api && api.select_file) {
-        try {
-          const res = await api.select_file(true, selectedTemplateId, false);
-          if (res && res.files && res.files.length > 0) {
-            if (res.exceeded_limit) {
-              logToConsole(`[Limit] Selected ${res.selected_count} files; capped at ${MAX_BULK_FILES} files.`);
-            }
-            await applySelectedFiles(res.files, appendBrowseMode);
-            inspectQueuedFilesDetails(res.files);
-            return;
-          }
-          if (res && res.filepath) {
-            const single = [{
-              filepath: res.filepath,
-              filename: res.filename || res.name || res.filepath.split("\\").pop().split("/").pop(),
-              size: res.size || 0,
-              format: res.format || "XLSX"
-            }];
-            await applySelectedFiles(single, appendBrowseMode);
-            inspectQueuedFilesDetails(single);
-            return;
-          }
-          if (res && res.cancelled) return;
-        } catch (e) {
-          console.warn("pywebview select_file error:", e);
-        }
-      }
-      document.getElementById("fallbackFileInput").click();
-    }
-
-    async function browseSaveDirectory() {
-      const api = await getApi();
-      if (api && api.select_folder) {
-        try {
-          const res = await api.select_folder();
-          const chosen = res && (res.path || res.folder);
-          if (chosen) {
-            currentSaveLocation = chosen;
-            document.getElementById("saveLocationInput").value = currentSaveLocation;
-            logToConsole(`[Destination] Save location updated: ${currentSaveLocation}`);
-            updateStepSummaries();
-            updateIngestButtonState();
-            return;
-          }
-        } catch (e) {
-          console.warn("pywebview select_folder error:", e);
-        }
-      }
-    }
-
-    async function selectTemplate(tplId) {
-      selectedTemplateId = tplId;
-      const t = TEMPLATES[tplId] || TEMPLATES['v45'];
-      selectedTemplateVersion = t.version;
-      selectedTemplateFilename = t.file;
-
-      const badge = document.getElementById("selectedTemplateBadge");
-      if (badge) badge.innerText = `${t.version} selected`;
-
-      ['v45', 'v46', 'v47', 'v48'].forEach(id => {
-        const card = document.getElementById(`tplCard-${id}`);
-        const ver = document.getElementById(`tplVer-${id}`);
-        const corner = document.getElementById(`tplCorner-${id}`);
-        const meta = TEMPLATES[id];
-        if (!card) return;
-
-        if (id === tplId) {
-          card.classList.add("is-selected");
-          card.setAttribute("aria-checked", "true");
-          if (ver) ver.style.color = "var(--accent)";
-          if (corner) {
-            corner.style.color = "var(--accent)";
-            corner.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4"></i>`;
-          }
-        } else {
-          card.classList.remove("is-selected");
-          card.setAttribute("aria-checked", "false");
-          if (ver) ver.style.color = "var(--text-secondary)";
-          if (corner) {
-            corner.style.color = "var(--text-muted)";
-            corner.innerText = meta.corner;
-          }
-        }
-      });
-
-      updateStepSummaries();
-      updateIngestButtonState();
-      logToConsole(`[Template] Switched target template to ${t.version} (${t.file}).`);
-
-      if (queuedFiles.length > 0) {
-        const api = await getApi();
-        if (api && api.analyze_schema) {
-          for (const f of queuedFiles) {
-            try {
-              const rep = await api.analyze_schema(f.filepath, selectedTemplateId, false);
-              if (rep && rep.success) {
-                f.auto_discovered_mappings = rep.auto_discovered_mappings || [];
-                f.intercompany_source_col = rep.intercompany_source_col;
-                f.unmapped_populated_columns = rep.unmapped_populated_columns || [];
-              }
-            } catch (e) {
-              console.warn("re-analyze error:", e);
-            }
-          }
-        }
-        renderFileQueueUI();
-      }
-      lucide.createIcons();
-    }
-
-    // =========================================================================
-    // INGESTION PIPELINE (Single + Per-File Bulk Progress)
-    // =========================================================================
-    async function runIngestPipeline() {
-      if (isIngestRunning) return;
-
-      // Auto-fetch from Microsoft Fabric if on Fabric tab with no files queued yet
-      if (queuedFiles.length === 0 && currentSourceInputMode === "fabric") {
-        const fetchedOk = await runFabricQuery(false);
-        if (!fetchedOk) return;
-      }
-
-      if (queuedFiles.length === 0) return;
-
-      if (queuedFiles.length > 1) {
-        await runBulkSequentialPipeline();
-        return;
-      }
-
-      const fileEntry = queuedFiles[0];
-      const nameInput = document.getElementById("outputFileNameInput");
-      let customOutputName = nameInput ? nameInput.value.trim() : "";
-      if (!customOutputName) {
-        if (nameInput) nameInput.focus();
-        return;
-      }
-      if (!customOutputName.toLowerCase().endsWith(".xlsx")) customOutputName += ".xlsx";
-
-      isIngestRunning = true;
-      fileEntry.status = "processing";
-      fileEntry.error = null;
-      renderFileQueueUI();
-      updateIngestButtonState({ current: 1, total: 1, label: "Processing 1 of 1…" });
-      setStatusBanner("processing", "Processing…", fileEntry.filename, false);
-      setValidationRow("valBalance", "running", "Computing total Debits and Credits…", "Checking");
-      setValidationRow("valMemo", "running", "Sanitizing LineMemo cells…", "Checking");
-      setValidationRow("valWorktag", "running", "Mapping Spend Categories & 5-digit accounts…", "Checking");
-
-      logToConsole(`\n>>> STARTING WORKDAY EIB INGESTION…`);
-      logToConsole(`[Config] Source: ${fileEntry.filepath}`);
-      logToConsole(`[Config] Template: ${selectedTemplateVersion} (${selectedTemplateFilename})`);
-      logToConsole(`[Config] Output: ${currentSaveLocation}\\${customOutputName}`);
-
-      try {
-        const api = await getApi();
-        if (!api || !api.process_journal) throw new Error("Desktop native bridge is not connected.");
-
-        const data = await api.process_journal(
-          fileEntry.filepath, selectedTemplateId, currentSaveLocation, customOutputName, isClaudeAiActive
-        );
-        if (!data || !data.success) {
-          throw new Error((data && data.error) || "Ingestion process encountered an error.");
-        }
-
-        const summary = data.summary || {};
-        const lines = summary.total_lines_written ?? 0;
-        const debNum = Number(summary.total_debit || 0);
-        const crdNum = Number(summary.total_credit || 0);
-        const varNum = Number(summary.variance || 0);
-        const isBalanced = summary.is_balanced !== false && Math.abs(varNum) < 0.005;
-        const debStr = `$${debNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        const varStr = `$${Math.abs(varNum).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        const scCount = summary.spend_categories_mapped ?? 0;
-        const icCount = summary.intercompany_mapped_count ?? 0;
-        lastGeneratedFile = data.target_path || data.target_file;
-        hasSuccessfulRun = true;
-
-        fileEntry.status = "done";
-        fileEntry.total_rows = lines;
-        fileEntry.output_file = lastGeneratedFile;
-
-        if (summary.claude_ai && summary.claude_ai.used_ai) {
-          logToConsole(`[Claude AI] Model: ${summary.claude_ai.model} | Skill: workday-eib-mapper`);
-          if (summary.claude_ai.reasoning_summary) {
-            logToConsole(`[Claude AI] Reasoning: ${summary.claude_ai.reasoning_summary}`);
-            const reasonEl = document.getElementById("claudeReasoningText");
-            if (reasonEl) reasonEl.innerText = summary.claude_ai.reasoning_summary;
-          }
-        }
-
-        logToConsole(`[Ingest] Mapped ${lines} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);
-        logToConsole(`[Balance] Debits ${debStr} | Variance ${varStr} (${isBalanced ? "BALANCED" : "UNBALANCED"})`);
-        logToConsole(`[Saved] ${lastGeneratedFile}`);
-        logToConsole(`>>> INGESTION FINISHED WITH STATUS: SUCCESS\n`);
-
-        setValidationRow("valBalance", isBalanced ? "pass" : "warn", `${debStr} · ${varStr} variance`, isBalanced ? "Pass" : "Check");
-        setValidationRow("valMemo", "pass", "Strict blank verified (0 literal NULLs)", "Pass");
-        setValidationRow("valWorktag", "pass", `${scCount} Spend Cat · ${icCount} IC Affiliate · 5-digit GL`, "Pass");
-
-        const overall = document.getElementById("validationOverallChip");
-        if (overall) {
-          overall.innerText = isBalanced ? "All passed" : "1 warning";
-          overall.style.backgroundColor = isBalanced ? "var(--accent-subtle)" : "rgba(251,191,36,0.14)";
-          overall.style.color = isBalanced ? "var(--success)" : "var(--warning)";
-        }
-
-        setStatusBanner(
-          isBalanced ? "success" : "warning",
-          isBalanced ? "Done" : "Done, 1 warning",
-          `${data.target_file} · ${lines.toLocaleString()} rows`,
-          true
-        );
-
-        // Collapse Steps 2 & 3 neatly after successful completion? Keep Step 1 collapsed; update all summaries.
-        updateStepSummaries();
-      } catch (err) {
-        fileEntry.status = "error";
-        fileEntry.error = err.message;
-        logToConsole(`[ERROR] ${err.message}`);
-        setValidationRow("valBalance", "fail", err.message, "Failed");
-        setStatusBanner("error", "Failed", err.message, false);
-      } finally {
-        isIngestRunning = false;
-        renderFileQueueUI();
-      }
-    }
-
-    async function runBulkSequentialPipeline() {
-      const total = queuedFiles.length;
-      const prefix = (document.getElementById("outputFileNameInput")?.value || "").trim().replace(/\.xlsx$/i, "");
-      const usedNames = new Set();
-
-      isIngestRunning = true;
-      hasSuccessfulRun = false;
-      queuedFiles.forEach(f => { f.status = "ready"; f.error = null; });
-      setValidationRow("valBalance", "running", "Validating batch debits and credits…", "Running");
-      setValidationRow("valMemo", "running", "Enforcing strict blank memos…", "Running");
-      setValidationRow("valWorktag", "running", "Mapping Spend Categories & 5-digit accounts…", "Running");
-
-      logToConsole(`\n>>> STARTING BULK EIB INGESTION (${total} FILES)…`);
-      logToConsole(`[Config] Template: ${selectedTemplateVersion} | Save Dir: ${currentSaveLocation}`);
-
-      let succeeded = 0;
-      let failed = 0;
-      let warnings = 0;
-      let totalLines = 0;
-      let totalDebit = 0;
-      let totalCredit = 0;
-      let totalSC = 0;
-      let totalIC = 0;
-
-      try {
-        const api = await getApi();
-        if (!api || !api.process_journal) throw new Error("Desktop native bridge is not connected.");
-
-        for (let i = 0; i < total; i++) {
-          const f = queuedFiles[i];
-          f.status = "processing";
-          renderFileQueueUI();
-          updateIngestButtonState({ current: i + 1, total });
-          setStatusBanner("processing", `Processing ${i + 1} of ${total}…`, f.filename, false);
-
-          const stem = f.filename.replace(/\.[^.]+$/, "") || `File_${i + 1}`;
-          let outName = prefix ? `${prefix}_${stem}.xlsx` : `${stem}_${selectedTemplateVersion}.xlsx`;
-          if (usedNames.has(outName.toLowerCase())) {
-            outName = `${outName.replace(/\.xlsx$/i, "")}_${i + 1}.xlsx`;
-          }
-          usedNames.add(outName.toLowerCase());
-
-          try {
-            const data = await api.process_journal(
-              f.filepath, selectedTemplateId, currentSaveLocation, outName, isClaudeAiActive
-            );
-            if (!data || !data.success) throw new Error((data && data.error) || "Processing failed");
-
-            const s = data.summary || {};
-            f.status = "done";
-            f.total_rows = s.total_lines_written ?? f.total_rows;
-            f.output_file = data.target_path || data.target_file;
-            lastGeneratedFile = f.output_file;
-
-            succeeded++;
-            totalLines += s.total_lines_written || 0;
-            totalDebit += Number(s.total_debit || 0);
-            totalCredit += Number(s.total_credit || 0);
-            totalSC += s.spend_categories_mapped || 0;
-            totalIC += s.intercompany_mapped_count || 0;
-            if (s.is_balanced === false) warnings++;
-
-            logToConsole(`  [${i + 1}/${total}] OK: ${f.filename} -> ${outName} (${s.total_lines_written || 0} lines)`);
-          } catch (fileErr) {
-            f.status = "error";
-            f.error = fileErr.message;
-            failed++;
-            logToConsole(`[ERROR] [${i + 1}/${total}] FAILED: ${f.filename} -> ${fileErr.message}`);
-          }
-          renderFileQueueUI();
-        }
-
-        const netVar = Math.round((totalDebit - totalCredit) * 100) / 100;
-        const balanced = failed === 0 && warnings === 0 && Math.abs(netVar) < 0.005;
-        const debStr = `$${totalDebit.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        const varStr = `$${Math.abs(netVar).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-        setValidationRow("valBalance", balanced ? "pass" : (succeeded > 0 ? "warn" : "fail"), `${debStr} · ${varStr} variance`, balanced ? "Pass" : "Review");
-        setValidationRow("valMemo", succeeded > 0 ? "pass" : "fail", "Strict blank verified across batch", succeeded > 0 ? "Pass" : "Failed");
-        setValidationRow("valWorktag", succeeded > 0 ? "pass" : "fail", `${totalSC} Spend Cat · ${totalIC} IC Affiliate`, succeeded > 0 ? "Pass" : "Failed");
-
-        const overall = document.getElementById("validationOverallChip");
-        if (overall) {
-          if (failed === 0 && warnings === 0) {
-            overall.innerText = "All passed";
-            overall.style.backgroundColor = "var(--accent-subtle)";
-            overall.style.color = "var(--success)";
-          } else {
-            const issueCount = failed + warnings;
-            overall.innerText = `${issueCount} issue${issueCount > 1 ? "s" : ""}`;
-            overall.style.backgroundColor = failed > 0 ? "rgba(248,113,113,0.14)" : "rgba(251,191,36,0.14)";
-            overall.style.color = failed > 0 ? "var(--error)" : "var(--warning)";
-          }
-        }
-
-        hasSuccessfulRun = succeeded > 0;
-        if (failed === 0 && warnings === 0) {
-          setStatusBanner("success", "Done", `${succeeded}/${total} files · ${totalLines.toLocaleString()} rows`, true);
-        } else if (succeeded > 0) {
-          const wCount = failed + warnings;
-          setStatusBanner("warning", `Done, ${wCount} warning${wCount > 1 ? "s" : ""}`, `${succeeded}/${total} succeeded`, true);
-        } else {
-          setStatusBanner("error", "Batch failed", `${failed}/${total} files failed`, false);
-        }
-
-        logToConsole(`[Bulk Summary] ${succeeded}/${total} succeeded · ${totalLines} total lines · Debits ${debStr}\n`);
-      } catch (err) {
-        logToConsole(`[ERROR] ${err.message}`);
-        setStatusBanner("error", "Batch error", err.message, false);
-      } finally {
-        isIngestRunning = false;
-        renderFileQueueUI();
-      }
-    }
-
-    // =========================================================================
-    // RESULT ACTIONS & CONSOLE HELPERS
-    // =========================================================================
-    async function openInExcel() {
-      if (!lastGeneratedFile) return;
-      logToConsole(`[System] Opening in Excel: ${lastGeneratedFile}`);
-      const api = await getApi();
-      if (api && api.open_in_excel) api.open_in_excel(lastGeneratedFile);
-    }
-
-    async function openOutputFolder() {
-      const target = lastGeneratedFile || currentSaveLocation || "output";
-      logToConsole(`[System] Opening Explorer: ${target}`);
-      const api = await getApi();
-      if (api && api.open_in_explorer) api.open_in_explorer(target);
-    }
-
-    function logToConsole(msg) {
-      const term = document.getElementById("terminalLog");
-      if (!term) return;
-      const line = document.createElement("div");
-      line.innerText = msg;
-      if (msg.includes("[ERROR]")) {
-        line.style.color = "var(--error)";
-        line.style.fontWeight = "600";
-        consoleErrorCount++;
-        const badge = document.getElementById("rightTabConsoleBadge");
-        if (badge) {
-          badge.innerText = String(consoleErrorCount);
-          badge.classList.remove("hidden");
-        }
-      } else if (msg.includes("SUCCESS") || msg.includes("BALANCED")) {
-        line.style.color = "var(--success)";
-        line.style.fontWeight = "600";
-      } else if (msg.includes(">>>")) {
-        line.style.color = "var(--warning)";
-        line.style.fontWeight = "600";
-      } else {
-        line.style.color = "var(--text-secondary)";
-      }
-      term.appendChild(line);
-      term.scrollTop = term.scrollHeight;
-    }
-
-    function clearConsole() {
-      consoleErrorCount = 0;
-      const badge = document.getElementById("rightTabConsoleBadge");
-      if (badge) badge.classList.add("hidden");
-      const term = document.getElementById("terminalLog");
-      if (term) term.innerHTML = `<div style="color: var(--text-muted);">[System] Console cleared.</div>`;
-    }
-  </script>
+  <script src="vendor/lucide.min.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

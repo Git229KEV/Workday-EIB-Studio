@@ -9,7 +9,23 @@ import datetime
 import shutil
 import openpyxl
 
-from claude_agent import get_claude_agent, ClaudeAgent
+from claude_agent import (
+    get_claude_agent,
+    ClaudeAgent,
+    validate_ai_mapping_response,
+    CRITICAL_SOURCE_TOKENS,
+    AI_MAPPABLE_TARGET_HEADERS_NORM,
+    MIN_AI_AUTO_APPLY_CONFIDENCE,
+)
+from security_utils import (
+    neutralize_formula_cell,
+    validate_file_content,
+    UserValidationError,
+    get_security_logger,
+    safe_error,
+)
+
+_run_logger = get_security_logger("run_agent")
 
 MAX_BULK_FILES = 12
 
@@ -449,7 +465,7 @@ def to_yn(val):
         return "N"
     return None
 
-def clean_val(val, as_int=False):
+def clean_val(val, as_int=False, neutralize_formula=True):
     if pd.isna(val) or val is None or str(val).strip() == "" or str(val).strip().upper() in ("NULL", "NONE", "NAN"):
         return None
     s = str(val).strip()
@@ -458,19 +474,22 @@ def clean_val(val, as_int=False):
             s = s[:-2]
         if s.isdigit():
             return str(int(s))
+    if neutralize_formula:
+        return neutralize_formula_cell(s, preserve_numeric=True)
     return s
 
 def clean_memo(val):
     """Cleans LineMemo for Workday EIB mapping.
     If the value is None, NaN, empty/whitespace, or 'NULL'/'NONE'/'NAN' (case-insensitive),
     returns None so the target cell under 'Memo' column remains strictly blank.
+    Applies formula-injection neutralization (Section 4.1).
     """
     if pd.isna(val) or val is None:
         return None
     s = str(val).strip()
     if s == "" or s.upper() in ("NULL", "NONE", "NAN", "N/A"):
         return None
-    return s
+    return neutralize_formula_cell(s, preserve_numeric=True)
 
 def clean_intercompany_affiliate(val):
     """Cleans Intercompany Affiliate value for Workday EIB mapping.
@@ -881,6 +900,7 @@ def discover_sheet_mappings(source_columns, ws, handled_target_cols, handled_sou
                 "target_header": tc["header"],
                 "target_format": tc["format"],
                 "match_method": match_method,
+                "provenance": "local_rule",
             })
 
     return discovered
@@ -901,21 +921,51 @@ def _resolve_handled_src(col_lookup, keys):
         for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k])] if c
     }
 
+def _validate_claude_plan_for_template(claude_plan, source_cols, template_schema):
+    """Validates any AI mapping plan strictly against source columns, template schema, and allowlists (F-11)."""
+    if not claude_plan or not isinstance(claude_plan, dict):
+        return None
+    if claude_plan.get("success") is False:
+        return None
+    candidate = {
+        "reasoning_summary": claude_plan.get("reasoning_summary", ""),
+        "core_mappings": claude_plan.get("core_mappings", {}),
+        "auto_discovered_mappings": claude_plan.get("auto_discovered_mappings", []),
+        "special_rules": claude_plan.get("special_rules", {}),
+    }
+    try:
+        validated = validate_ai_mapping_response(candidate, source_cols, template_schema)
+        validated["model"] = claude_plan.get("model", "Claude AI")
+        return validated
+    except Exception as exc:
+        _run_logger.warning("event=ai_plan_rejected_in_mapper detail=%s", type(exc).__name__)
+        return None
+
+
 def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan=None):
-    """Builds shared dynamic mapping plan for two-sheet v45.1 workbooks."""
-    # Apply Claude core mappings if available
-    if claude_plan and isinstance(claude_plan, dict):
-        core = claude_plan.get("core_mappings", {})
+    """Builds shared dynamic mapping plan for two-sheet v45.1 workbooks with F-11 strict AI validation."""
+    all_hdr_tcs = _inspect_target_sheet(ws_hdr)
+    all_line_tcs = _inspect_target_sheet(ws_line)
+    tpl_schema = {
+        "is_two_sheet": True,
+        "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in all_hdr_tcs],
+        "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in all_line_tcs],
+    }
+    safe_claude_plan = _validate_claude_plan_for_template(claude_plan, source_cols, tpl_schema)
+
+    # Apply ONLY validated non-critical Claude core hints (critical accounting fields stay strictly deterministic)
+    if safe_claude_plan:
+        core = safe_claude_plan.get("core_mappings", {})
         if core.get("intercompany_affiliate"):
             cand = core["intercompany_affiliate"]
-            if cand in source_cols:
+            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
                 col_lookup["exact"]["intercompanyaffiliate"] = cand
                 col_lookup["norm"][_norm_token("intercompanyaffiliate")] = cand
                 col_lookup["exact"][cand] = cand
                 col_lookup["norm"][_norm_token(cand)] = cand
         if core.get("cost_center"):
             cand = core["cost_center"]
-            if cand in source_cols:
+            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
                 col_lookup["exact"]["costcenter"] = cand
                 col_lookup["norm"][_norm_token("costcenter")] = cand
 
@@ -947,40 +997,32 @@ def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_pl
     ))
     line_auto = discover_sheet_mappings(source_cols, ws_line, handled_line_tgt, handled_line_src, is_header_sheet=False)
 
-    # Merge Claude auto-discovered mappings if present
-    if claude_plan and isinstance(claude_plan, dict):
-        claude_autos = claude_plan.get("auto_discovered_mappings", [])
-        existing_targets = {m["target_col_idx"] for m in (hdr_auto + line_auto)}
+    # Merge ONLY strictly validated, high-confidence, allowlisted Claude auto-discovered mappings
+    if safe_claude_plan:
+        claude_autos = safe_claude_plan.get("auto_discovered_mappings", [])
+        existing_hdr_targets = {m["target_col_idx"] for m in hdr_auto} | handled_hdr_tgt
+        existing_line_targets = {m["target_col_idx"] for m in line_auto} | handled_line_tgt
         existing_sources = {m["source_col"] for m in (hdr_auto + line_auto)} | handled_line_src | handled_hdr_src
-        all_line_tcs = _inspect_target_sheet(ws_line)
-        all_hdr_tcs = _inspect_target_sheet(ws_hdr)
 
-        def _resolve_candidate_tc(tc_list, ca_dict):
-            c_idx = ca_dict.get("target_col_idx")
-            c_let = ca_dict.get("target_col_letter")
-            h_name = ca_dict.get("target_header")
-            for tc in tc_list:
-                if c_idx and tc["col_idx"] == c_idx:
-                    return tc
-                if c_let and tc["col_letter"].upper() == str(c_let).strip().upper():
-                    return tc
-                if h_name:
-                    hn_norm = _norm_token(h_name)
-                    if hn_norm and (hn_norm == tc["norm"] or hn_norm in tc["norm"]):
-                        return tc
-                    if str(h_name).strip().lower() == tc["header"].strip().lower():
-                        return tc
-            return None
+        hdr_by_norm = {_norm_token(tc["header"]): tc for tc in all_hdr_tcs}
+        line_by_norm = {_norm_token(tc["header"]): tc for tc in all_line_tcs}
 
         for ca in claude_autos:
             src_col = ca.get("source_col")
             if not src_col or src_col not in source_cols or src_col in existing_sources:
                 continue
-            tgt_sheet = ca.get("target_sheet", SHEET_LINES)
+            if _norm_token(src_col) in CRITICAL_SOURCE_TOKENS:
+                continue
+            if float(ca.get("confidence", 0.0)) < MIN_AI_AUTO_APPLY_CONFIDENCE:
+                continue
+            tgt_sheet = ca.get("target_sheet", "")
+            tgt_norm = _norm_token(ca.get("target_header"))
+            if tgt_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
+                continue
 
-            if SHEET_HEADER.lower() in tgt_sheet.lower():
-                tc = _resolve_candidate_tc(all_hdr_tcs, ca)
-                if tc and tc["col_idx"] not in existing_targets:
+            if tgt_sheet == SHEET_HEADER:
+                tc = hdr_by_norm.get(tgt_norm)
+                if tc and tc["col_idx"] not in existing_hdr_targets:
                     hdr_auto.append({
                         "source_col": src_col,
                         "target_sheet": SHEET_HEADER,
@@ -988,15 +1030,16 @@ def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_pl
                         "target_col_letter": tc["col_letter"],
                         "target_header": tc["header"],
                         "target_format": tc["format"],
-                        "match_method": f"claude_ai ({claude_plan.get('model', 'Claude AI')})",
+                        "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                        "provenance": "ai_suggestion",
                         "confidence": ca.get("confidence", 0.95),
                         "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
                     })
-                    existing_targets.add(tc["col_idx"])
+                    existing_hdr_targets.add(tc["col_idx"])
                     existing_sources.add(src_col)
-            else:
-                tc = _resolve_candidate_tc(all_line_tcs, ca)
-                if tc and tc["col_idx"] not in existing_targets:
+            elif tgt_sheet == SHEET_LINES:
+                tc = line_by_norm.get(tgt_norm)
+                if tc and tc["col_idx"] not in existing_line_targets:
                     line_auto.append({
                         "source_col": src_col,
                         "target_sheet": SHEET_LINES,
@@ -1004,29 +1047,38 @@ def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_pl
                         "target_col_letter": tc["col_letter"],
                         "target_header": tc["header"],
                         "target_format": tc["format"],
-                        "match_method": f"claude_ai ({claude_plan.get('model', 'Claude AI')})",
+                        "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                        "provenance": "ai_suggestion",
                         "confidence": ca.get("confidence", 0.95),
                         "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
                     })
-                    existing_targets.add(tc["col_idx"])
+                    existing_line_targets.add(tc["col_idx"])
                     existing_sources.add(src_col)
 
     return col_intercompany, col_balancing_affiliate, hdr_auto, line_auto
 
 def _plan_single_sheet_mappings(source_cols, ws, col_lookup, claude_plan=None):
-    """Builds shared dynamic mapping plan for single-sheet v46/v47/v48 workbooks."""
-    if claude_plan and isinstance(claude_plan, dict):
-        core = claude_plan.get("core_mappings", {})
+    """Builds shared dynamic mapping plan for single-sheet v46/v47/v48 workbooks with F-11 validation."""
+    all_tcs = _inspect_target_sheet(ws)
+    tpl_schema = {
+        "is_two_sheet": False,
+        "sheet_name": ws.title,
+        "sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in all_tcs],
+    }
+    safe_claude_plan = _validate_claude_plan_for_template(claude_plan, source_cols, tpl_schema)
+
+    if safe_claude_plan:
+        core = safe_claude_plan.get("core_mappings", {})
         if core.get("intercompany_affiliate"):
             cand = core["intercompany_affiliate"]
-            if cand in source_cols:
+            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
                 col_lookup["exact"]["intercompanyaffiliate"] = cand
                 col_lookup["norm"][_norm_token("intercompanyaffiliate")] = cand
                 col_lookup["exact"][cand] = cand
                 col_lookup["norm"][_norm_token(cand)] = cand
         if core.get("cost_center"):
             cand = core["cost_center"]
-            if cand in source_cols:
+            if cand in source_cols and _norm_token(cand) not in CRITICAL_SOURCE_TOKENS:
                 col_lookup["exact"]["costcenter"] = cand
                 col_lookup["norm"][_norm_token("costcenter")] = cand
 
@@ -1041,33 +1093,39 @@ def _plan_single_sheet_mappings(source_cols, ws, col_lookup, claude_plan=None):
     ))
     auto_mappings = discover_sheet_mappings(source_cols, ws, handled_tgt, handled_src, is_header_sheet=False)
 
-    if claude_plan and isinstance(claude_plan, dict):
-        claude_autos = claude_plan.get("auto_discovered_mappings", [])
+    if safe_claude_plan:
+        claude_autos = safe_claude_plan.get("auto_discovered_mappings", [])
         existing_targets = {m["target_col_idx"] for m in auto_mappings} | handled_tgt
         existing_sources = {m["source_col"] for m in auto_mappings} | handled_src
-        target_cols = {tc["header"].lower(): tc for tc in _inspect_target_sheet(ws)}
+        target_by_norm = {_norm_token(tc["header"]): tc for tc in all_tcs}
 
         for ca in claude_autos:
             src_col = ca.get("source_col")
             if not src_col or src_col not in source_cols or src_col in existing_sources:
                 continue
-            tgt_hdr_name = (ca.get("target_header") or "").strip().lower()
-            if tgt_hdr_name in target_cols:
-                tc = target_cols[tgt_hdr_name]
-                if tc["col_idx"] not in existing_targets:
-                    auto_mappings.append({
-                        "source_col": src_col,
-                        "target_sheet": ws.title,
-                        "target_col_idx": tc["col_idx"],
-                        "target_col_letter": tc["col_letter"],
-                        "target_header": tc["header"],
-                        "target_format": tc["format"],
-                        "match_method": f"claude_ai ({claude_plan.get('model', 'Claude AI')})",
-                        "confidence": ca.get("confidence", 0.95),
-                        "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
-                    })
-                    existing_targets.add(tc["col_idx"])
-                    existing_sources.add(src_col)
+            if _norm_token(src_col) in CRITICAL_SOURCE_TOKENS:
+                continue
+            if float(ca.get("confidence", 0.0)) < MIN_AI_AUTO_APPLY_CONFIDENCE:
+                continue
+            tgt_norm = _norm_token(ca.get("target_header"))
+            if tgt_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
+                continue
+            tc = target_by_norm.get(tgt_norm)
+            if tc and tc["col_idx"] not in existing_targets:
+                auto_mappings.append({
+                    "source_col": src_col,
+                    "target_sheet": ws.title,
+                    "target_col_idx": tc["col_idx"],
+                    "target_col_letter": tc["col_letter"],
+                    "target_header": tc["header"],
+                    "target_format": tc["format"],
+                    "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                    "provenance": "ai_suggestion",
+                    "confidence": ca.get("confidence", 0.95),
+                    "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
+                })
+                existing_targets.add(tc["col_idx"])
+                existing_sources.add(src_col)
 
     return auto_mappings
 
@@ -1101,14 +1159,15 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
                 if is_two_sheet:
                     tpl_summary = {
                         "is_two_sheet": True,
-                        "header_sheet": [{"col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_HEADER])],
-                        "lines_sheet": [{"col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_LINES])],
+                        "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_HEADER])],
+                        "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_LINES])],
                     }
                 else:
                     sheet_name = "Submit Accounting Journal" if "Submit Accounting Journal" in wb.sheetnames else wb.sheetnames[0]
                     tpl_summary = {
                         "is_two_sheet": False,
-                        "sheet": [{"col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[sheet_name])],
+                        "sheet_name": sheet_name,
+                        "sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[sheet_name])],
                     }
                 claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
                 if claude_res.get("success"):
@@ -1200,9 +1259,11 @@ def select_file_interactive(prompt_title, options, default_index=0):
         return default_val
 
 def load_source_dataframe(source_path):
-    """Loads a single source Excel or CSV file into a pandas DataFrame."""
+    """Validates and loads a single source Excel or CSV file into a _LightweightDataFrame."""
     if not os.path.exists(source_path):
         raise FileNotFoundError(f"Cannot find source file: {source_path}")
+
+    validate_file_content(source_path)
 
     print(f"Reading source file: {source_path}...")
     if source_path.lower().endswith(".csv"):
@@ -1211,6 +1272,27 @@ def load_source_dataframe(source_path):
         df = pd.read_excel(source_path)
     print(f"Loaded {len(df)} records from {source_path}.")
     return df
+
+
+def _validate_accounting_invariants(total_lines, total_debits, total_credits, missing_ledger_rows=0, invalid_date_rows=0):
+    """
+    Post-mapping accounting integrity checks (F-11 / T-14).
+    Never silently repairs financial values; returns a list of invariant violations.
+    """
+    errors = []
+    if total_lines <= 0:
+        errors.append("No accounting journal line rows were produced.")
+    variance = round(total_debits - total_credits, 2)
+    if abs(variance) >= 0.005:
+        errors.append(
+            f"Debit/Credit imbalance detected: Total Debits (${total_debits:,.2f}) != "
+            f"Total Credits (${total_credits:,.2f}), variance ${variance:,.2f}."
+        )
+    if missing_ledger_rows > 0:
+        errors.append(f"{missing_ledger_rows} line(s) are missing a required Ledger Account.")
+    if invalid_date_rows > 0:
+        errors.append(f"{invalid_date_rows} header/line record(s) have invalid Accounting Date values.")
+    return errors, variance
 
 # ==============================================================================
 # CODE FOR 2026 MAPPING
@@ -1280,8 +1362,8 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
                     sample_rows = _extract_sample_rows(df, 3)
                     tpl_summary = {
                         "is_two_sheet": True,
-                        "header_sheet": [{"col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_hdr)],
-                        "lines_sheet": [{"col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_line)],
+                        "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_hdr)],
+                        "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_line)],
                     }
                     claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
                     if claude_res.get("success"):
@@ -1376,6 +1458,7 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
         total_credits = 0.0
         spend_matched_count = 0
         interco_mapped_count = 0
+        missing_ledger_rows = 0
 
         for idx, row in df.iterrows():
             hk_raw = _pick_source_val(row, col_lookup, "headerkey")
@@ -1399,6 +1482,8 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
             ws_line.cell(row=line_row, column=5, value=clean_val(_pick_source_val(row, col_lookup, "linecompany")) or "LE01")
 
             acct_clean = clean_ledger_account(_pick_source_val(row, col_lookup, "ledgeraccount"))
+            if acct_clean is None:
+                missing_ledger_rows += 1
             ws_line.cell(row=line_row, column=6, value=acct_clean)
             ws_line.cell(row=line_row, column=7, value=clean_val(_pick_source_val(row, col_lookup, "accountset")) or "ACCOUNT_SET")
 
@@ -1458,9 +1543,14 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
 
         total_journals = len(unique_headers)
         total_lines_written = len(df)
-        variance = round(total_debits - total_credits, 2)
+        integrity_errors, variance = _validate_accounting_invariants(
+            total_lines=total_lines_written,
+            total_debits=total_debits,
+            total_credits=total_credits,
+            missing_ledger_rows=missing_ledger_rows,
+        )
 
-        print(f"\n[2026 MAPPING SUMMARY] Successfully mapped '{source_file}':")
+        print(f"\n[2026 MAPPING SUMMARY] Mapped '{source_file}':")
         print(f"  - Sheet 1 ('{SHEET_HEADER}'): {total_journals} journal header rows written (Rows 6 to {hdr_row - 1})")
         print(f"  - Sheet 2 ('{SHEET_LINES}'): {total_lines_written} journal line rows written (Rows 6 to {line_row - 1})")
         print(f"  - Spend Categories Mapped: {spend_matched_count} / {total_lines_written} lines from '{SPEND_MAPPING_FILE}'")
@@ -1478,6 +1568,33 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
     for r_idx in range(6, ws_hdr.max_row + 1):
         ws_hdr.cell(row=r_idx, column=5, value=None)
         ws_hdr.cell(row=r_idx, column=21, value=None)
+
+    # F-11 / T-14: Reject output if accounting integrity invariants fail (never silently repair or claim success)
+    if integrity_errors:
+        wb.close()
+        err_msg = "Accounting integrity check failed: " + " ".join(integrity_errors)
+        _run_logger.warning("event=accounting_integrity_failed variance=%s errors=%d", variance, len(integrity_errors))
+        return {
+            "success": False,
+            "integrity_passed": False,
+            "integrity_errors": integrity_errors,
+            "error": err_msg,
+            "template_version": "v45.1",
+            "source_file": source_file,
+            "target_file": None,
+            "total_journals": total_journals,
+            "total_lines_written": total_lines_written,
+            "total_source_rows": len(df),
+            "spend_categories_mapped": spend_matched_count,
+            "intercompany_mapped_count": interco_mapped_count,
+            "auto_mapped_columns": all_auto_mappings,
+            "total_debit": round(total_debits, 2),
+            "total_credit": round(total_credits, 2),
+            "variance": variance,
+            "is_balanced": False,
+            "output_file": None,
+            "claude_ai": claude_res,
+        }
 
     # Ensure target parent directory exists
     os.makedirs(os.path.dirname(output_file) if os.path.dirname(output_file) else ".", exist_ok=True)
@@ -1500,6 +1617,8 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
 
     return {
         "success": True,
+        "integrity_passed": True,
+        "integrity_errors": [],
         "template_version": "v45.1",
         "source_file": source_file,
         "target_file": output_file,
@@ -1576,7 +1695,8 @@ def process_journal_single_sheet(source_file, excel_template, output_file=None, 
                 sample_rows = _extract_sample_rows(df, 3)
                 tpl_summary = {
                     "is_two_sheet": False,
-                    "sheet": [{"col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws)],
+                    "sheet_name": sheet_name,
+                    "sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws)],
                 }
                 claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
                 if claude_res.get("success"):
@@ -1596,6 +1716,7 @@ def process_journal_single_sheet(source_file, excel_template, output_file=None, 
     total_debits = 0.0
     total_credits = 0.0
     spend_matched_count = 0
+    missing_ledger_rows = 0
 
     curr_row = 6
     for idx, row in df.iterrows():
@@ -1684,6 +1805,8 @@ def process_journal_single_sheet(source_file, excel_template, output_file=None, 
 
         # Col AL (38): Ledger Account*
         acct_clean = clean_ledger_account(_pick_source_val(row, col_lookup, "ledgeraccount"))
+        if acct_clean is None:
+            missing_ledger_rows += 1
         cell_acct = ws.cell(row=curr_row, column=38, value=acct_clean)
         if isinstance(acct_clean, int):
             cell_acct.number_format = "#,##0"
@@ -1759,17 +1882,47 @@ def process_journal_single_sheet(source_file, excel_template, output_file=None, 
 
         curr_row += 1
 
-    variance = round(total_debits - total_credits, 2)
     total_lines = len(df)
     version_id = _detect_template_version_tag(excel_template)
+    integrity_errors, variance = _validate_accounting_invariants(
+        total_lines=total_lines,
+        total_debits=total_debits,
+        total_credits=total_credits,
+        missing_ledger_rows=missing_ledger_rows,
+    )
 
-    print(f"\n[SINGLE-SHEET MAPPING SUMMARY ({version_id})] Successfully mapped '{source_file}':")
+    print(f"\n[SINGLE-SHEET MAPPING SUMMARY ({version_id})] Mapped '{source_file}':")
     print(f"  - Sheet ('{sheet_name}'): {total_lines} rows written (Rows 6 to {curr_row - 1})")
     print(f"  - Spend Categories Mapped: {spend_matched_count} / {total_lines} lines from '{SPEND_MAPPING_FILE}'")
     print(f"  - Auto-Discovered Extra Mappings: {len(auto_mappings)}")
     print(f"  - Total Debits:  ${total_debits:,.2f}")
     print(f"  - Total Credits: ${total_credits:,.2f}")
     print(f"  - Net Variance:  ${variance:,.2f} ({'BALANCED' if variance == 0 else 'UNBALANCED'})")
+
+    if integrity_errors:
+        wb.close()
+        err_msg = "Accounting integrity check failed: " + " ".join(integrity_errors)
+        _run_logger.warning("event=accounting_integrity_failed template=%s variance=%s", version_id, variance)
+        return {
+            "success": False,
+            "integrity_passed": False,
+            "integrity_errors": integrity_errors,
+            "error": err_msg,
+            "template_version": version_id,
+            "source_file": source_file,
+            "target_file": None,
+            "total_journals": 1,
+            "total_lines_written": total_lines,
+            "total_source_rows": total_lines,
+            "spend_categories_mapped": spend_matched_count,
+            "auto_mapped_columns": auto_mappings,
+            "total_debit": round(total_debits, 2),
+            "total_credit": round(total_credits, 2),
+            "variance": variance,
+            "is_balanced": False,
+            "output_file": None,
+            "claude_ai": claude_res,
+        }
 
     os.makedirs(os.path.dirname(output_file) if os.path.dirname(output_file) else ".", exist_ok=True)
     print(f"Saving workbook to output: {output_file}...")
@@ -1789,6 +1942,8 @@ def process_journal_single_sheet(source_file, excel_template, output_file=None, 
 
     return {
         "success": True,
+        "integrity_passed": True,
+        "integrity_errors": [],
         "template_version": version_id,
         "source_file": source_file,
         "target_file": output_file,
@@ -1901,14 +2056,17 @@ def process_bulk(source_files, excel_template=None, output_dir=None, output_pref
             total_lines += res.get("total_lines_written", 0)
             total_debits += float(res.get("total_debit", 0.0))
             total_credits += float(res.get("total_credit", 0.0))
-            succeeded += 1
+            if res.get("success"):
+                succeeded += 1
+            else:
+                failed += 1
         except Exception as e:
             failed += 1
+            err = safe_error("process_bulk_item", e, "Failed to process file. Check the application log.")
             results.append({
-                "success": False,
-                "source_file": src,
-                "error": str(e),
-                "output_file": out_path
+                **err,
+                "source_file": os.path.basename(str(src)),
+                "output_file": None
             })
 
     return {

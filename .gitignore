@@ -1,27 +1,36 @@
-# Executables (published separately via GitHub Releases)
+# Executables & archives (published separately via GitHub Releases)
 *.exe
+*.zip
+*.sha256
 
-# PyInstaller build artifacts
+# Virtual environments & PyInstaller build artifacts
+.venv/
+venv/
 build/
 dist/
 
-# Local config & secrets
+# Local config, secrets, DPAPI caches & logs
 claude_config.json
 fabric_config.json
 fabric_token_cache.bin
+*.dpapi
+*.lockfile
+*.log
+policy.json
 
 # Python cache
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
 
 # Local generated outputs (kept locally only)
 output/
 /Import_Accounting_Journal_*.xlsx
 /Submit_Accounting_Journal_*.xlsx
 
-# Local test scripts, backups & test artifacts
-test_*.py
+# Local legacy UI verification scripts, backups & audit docs
+/test_app_playwright.py
 *.png
 *.pdf
 target/*.pristine_backup.xlsx
