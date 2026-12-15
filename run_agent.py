@@ -200,13 +200,7 @@ class _PandasLite:
             wb.close()
             return _LightweightDataFrame(line_records, columns=all_headers)
 
-        # Case 2: Single-sheet Workday EIB (has 'Submit Accounting Journal')
-        if "Submit Accounting Journal" in snames:
-            records, headers = _PandasLite._extract_excel_sheet(wb["Submit Accounting Journal"])
-            wb.close()
-            return _LightweightDataFrame(records, columns=headers)
-
-        # Case 3: Standard active sheet or best populated sheet
+        # Case 2: Standard active sheet or best populated sheet
         ws = wb.active
         records, headers = _PandasLite._extract_excel_sheet(ws)
         if not records and len(snames) > 1:
@@ -313,44 +307,11 @@ TARGET_TEMPLATES = [
         "type": "two-sheet",
         "sheets": ["Import Accounting Journal", "Journal Entry Line Replacement"],
         "description": "Two-sheet layout: Sheet 1 (Headers) & Sheet 2 (Replacement Lines)."
-    },
-    {
-        "id": "v46",
-        "version": "v46.0",
-        "title": "Workday Submit Accounting Journal v46.0",
-        "filename": "Submit_Accounting_Journal_v46.0.xlsx",
-        "badge": "Single-Sheet",
-        "type": "single-sheet",
-        "sheets": ["Submit Accounting Journal"],
-        "description": "Enterprise single-sheet template with balancing worktags support."
-    },
-    {
-        "id": "v47",
-        "version": "v47.0",
-        "title": "Workday Submit Accounting Journal v47.0",
-        "filename": "Submit_Accounting_Journal_v47.0.xlsx",
-        "badge": "Single-Sheet",
-        "type": "single-sheet",
-        "sheets": ["Submit Accounting Journal"],
-        "description": "Single-sheet layout preserving 96 metadata columns, Row ID = 1, and Worktags+ dimensions."
-    },
-    {
-        "id": "v48",
-        "version": "v48.0",
-        "title": "Workday Submit Accounting Journal v48.0",
-        "filename": "Submit_Accounting_Journal_v48.0.xlsx",
-        "badge": "Dedicated Worktags",
-        "type": "single-sheet",
-        "sheets": ["Submit Accounting Journal"],
-        "description": "Latest Workday v48.0 architecture with 1:1 dedicated worktag columns (Cost Center, Spend Category, BU, etc.)."
     }
 ]
 
 DEFAULT_TARGET_FILES = [
     find_target_file("Import_Accounting_Journal_v45.1.template.xlsx"),
-    find_target_file("Submit_Accounting_Journal_v48.0.xlsx"),
-    find_target_file("Submit_Accounting_Journal_v47.0.xlsx"),
-    find_target_file("Submit_Accounting_Journal_v46.0.xlsx"),
     find_target_file("Import_Accounting_Journal_v45.1.xlsx")
 ]
 
@@ -420,15 +381,6 @@ def load_spend_category_map(mapping_file=None):
     return spend_map
 
 def _detect_template_version_tag(template_file=None):
-    if not template_file:
-        return "v45.1"
-    low = str(template_file).lower()
-    if "v48" in low:
-        return "v48.0"
-    if "v47" in low:
-        return "v47.0"
-    if "v46" in low:
-        return "v46.0"
     return "v45.1"
 
 def get_output_filename(source_file, template_file=None):
@@ -436,14 +388,12 @@ def get_output_filename(source_file, template_file=None):
     bname = os.path.basename(str(source_file or ""))
     low = bname.lower()
     tpl_ver = _detect_template_version_tag(template_file)
-    if tpl_ver == "v45.1":
-        if "accounting_journal_raw" in low and "2025" in low:
-            return "Import_Accounting_Journal_v45.0_LE01_2025_P1.xlsx"
-        if "accounting_journal_raw" in low and "2026" in low:
-            return "Import_Accounting_Journal_v45.0_LE01_2026_P2.xlsx"
+    if "accounting_journal_raw" in low and "2025" in low:
+        return "Import_Accounting_Journal_v45.0_LE01_2025_P1.xlsx"
+    if "accounting_journal_raw" in low and "2026" in low:
+        return "Import_Accounting_Journal_v45.0_LE01_2026_P2.xlsx"
     stem = os.path.splitext(bname)[0] or "Accounting_Journal"
-    prefix = "Import_Accounting_Journal" if tpl_ver == "v45.1" else "Submit_Accounting_Journal"
-    return f"{stem}_{prefix}_{tpl_ver}.xlsx"
+    return f"{stem}_Import_Accounting_Journal_{tpl_ver}.xlsx"
 
 def get_datewise_output_path(source_file, target_dir=None, template_file=None):
     """Generates the output path. If target_dir is given by user, writes directly there.
@@ -681,7 +631,6 @@ _CORE_SOURCE_ALIASES = {
     "headerkey": ["HeaderKey", "Header Key", "Header_Key", "SpreadsheetKey", "Spreadsheet Key"],
     "journalkey": ["AccountingJournalID", "Accounting Journal ID", "JournalKey", "Journal Key", "JournalID", "Journal ID"],
     "addonly": ["AddOnlyJournal", "Add Only Journal", "Add Only", "AddOnly"],
-    "submit": ["Submit", "SubmitJournal"],
     "company": ["CompanyReferenceID", "Company Reference ID", "Company_Reference_ID", "Company", "CompanyCode", "Company Code", "LegalEntity"],
     "currency": ["Currency", "CurrencyCode", "Currency Code", "Currency_ID"],
     "ledgertype": ["LedgerType", "Ledger Type", "Ledger_Type_ID"],
@@ -1079,68 +1028,8 @@ def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_pl
 
     return col_intercompany, col_balancing_affiliate, hdr_auto, line_auto
 
-def _plan_single_sheet_mappings(source_cols, ws, col_lookup, claude_plan=None):
-    """Builds shared dynamic mapping plan for single-sheet v46/v47/v48 workbooks with F-11 validation."""
-    all_tcs = _inspect_target_sheet(ws)
-    tpl_schema = {
-        "is_two_sheet": False,
-        "sheet_name": ws.title,
-        "sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in all_tcs],
-    }
-    safe_claude_plan = _validate_claude_plan_for_template(claude_plan, source_cols, tpl_schema)
-
-    if safe_claude_plan:
-        _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan)
-
-    handled_tgt = {2, 3, 4, 5, 8, 9, 13, 15, 16, 17, 18, 19, 20, 24, 25, 26, 35, 36, 37, 38, 39, 42, 43, 44, 52, 53, 54, 55, 57, 59, 61, 63, 65}
-    handled_src = _resolve_handled_src(col_lookup, (
-        "headerkey", "addonly", "journalkey", "submit", "journalnumber", "company", "currency",
-        "ledgertype", "bookcode", "accountingdate", "journalsource", "journalentrymemo",
-        "journalextref", "row_id", "lineorder", "linecompany", "ledgeraccount", "accountset",
-        "debitamount", "creditamount", "linecurrency", "linememo", "lineextref", "budgetdate",
-        "costcenter", "spendcategory", "balancingworktagaffiliate", "customorganization",
-        "customworktag1", "revenuecategory"
-    ))
-    auto_mappings = discover_sheet_mappings(source_cols, ws, handled_tgt, handled_src, is_header_sheet=False)
-
-    if safe_claude_plan:
-        claude_autos = safe_claude_plan.get("auto_discovered_mappings", [])
-        existing_targets = {m["target_col_idx"] for m in auto_mappings} | handled_tgt
-        existing_sources = {m["source_col"] for m in auto_mappings} | handled_src
-        target_by_norm = {_norm_token(tc["header"]): tc for tc in all_tcs}
-
-        for ca in claude_autos:
-            src_col = ca.get("source_col")
-            if not src_col or src_col not in source_cols or src_col in existing_sources:
-                continue
-            if _norm_token(src_col) in CRITICAL_SOURCE_TOKENS:
-                continue
-            if float(ca.get("confidence", 0.0)) < MIN_AI_AUTO_APPLY_CONFIDENCE:
-                continue
-            tgt_norm = _norm_token(ca.get("target_header"))
-            if tgt_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
-                continue
-            tc = target_by_norm.get(tgt_norm)
-            if tc and tc["col_idx"] not in existing_targets:
-                auto_mappings.append({
-                    "source_col": src_col,
-                    "target_sheet": ws.title,
-                    "target_col_idx": tc["col_idx"],
-                    "target_col_letter": tc["col_letter"],
-                    "target_header": tc["header"],
-                    "target_format": tc["format"],
-                    "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
-                    "provenance": "ai_suggestion",
-                    "confidence": ca.get("confidence", 0.95),
-                    "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
-                })
-                existing_targets.add(tc["col_idx"])
-                existing_sources.add(src_col)
-
-    return auto_mappings
-
 def analyze_schema(source_file, excel_template=None, use_claude=False, claude_api_key=None, claude_model=None):
-    """Inspects both source columns and target template columns and returns mapping discovery summary."""
+    """Inspects both source columns and target v45.1 two-sheet template columns and returns mapping discovery summary."""
     resolved_src = find_source_file(source_file)
     if not resolved_src or not os.path.exists(resolved_src):
         resolved_src = str(source_file)
@@ -1155,7 +1044,9 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
     ]
 
     wb = openpyxl.load_workbook(tpl_path, data_only=True, read_only=True)
-    is_two_sheet = (SHEET_HEADER in wb.sheetnames and SHEET_LINES in wb.sheetnames)
+    if SHEET_HEADER not in wb.sheetnames or SHEET_LINES not in wb.sheetnames:
+        wb.close()
+        raise ValueError(f"Unsupported Workday EIB template '{tpl_path}': expected sheets '{SHEET_HEADER}' and '{SHEET_LINES}'.")
     col_lookup = _build_col_lookup(source_cols)
 
     claude_res = None
@@ -1166,19 +1057,11 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
                 agent.set_config(api_key=claude_api_key, model=claude_model)
             if agent.is_available():
                 sample_rows = _extract_sample_rows(df, 3)
-                if is_two_sheet:
-                    tpl_summary = {
-                        "is_two_sheet": True,
-                        "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_HEADER])],
-                        "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_LINES])],
-                    }
-                else:
-                    sheet_name = "Submit Accounting Journal" if "Submit Accounting Journal" in wb.sheetnames else wb.sheetnames[0]
-                    tpl_summary = {
-                        "is_two_sheet": False,
-                        "sheet_name": sheet_name,
-                        "sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[sheet_name])],
-                    }
+                tpl_summary = {
+                    "is_two_sheet": True,
+                    "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_HEADER])],
+                    "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_LINES])],
+                }
                 claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
                 if claude_res.get("success"):
                     print(f"[Claude AI Agent] Skill loaded: {agent.skill_source}")
@@ -1190,19 +1073,13 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
     auto_mappings = []
     target_col_summary = {}
 
-    if is_two_sheet:
-        ws_hdr = wb[SHEET_HEADER]
-        ws_line = wb[SHEET_LINES]
-        target_col_summary[SHEET_HEADER] = ws_hdr.max_column
-        target_col_summary[SHEET_LINES] = ws_line.max_column
-        _, _, hdr_auto, line_auto = _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res)
-        auto_mappings.extend(hdr_auto)
-        auto_mappings.extend(line_auto)
-    else:
-        sheet_name = "Submit Accounting Journal" if "Submit Accounting Journal" in wb.sheetnames else wb.sheetnames[0]
-        ws = wb[sheet_name]
-        target_col_summary[sheet_name] = ws.max_column
-        auto_mappings.extend(_plan_single_sheet_mappings(source_cols, ws, col_lookup, claude_plan=claude_res))
+    ws_hdr = wb[SHEET_HEADER]
+    ws_line = wb[SHEET_LINES]
+    target_col_summary[SHEET_HEADER] = ws_hdr.max_column
+    target_col_summary[SHEET_LINES] = ws_line.max_column
+    _, _, hdr_auto, line_auto = _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res)
+    auto_mappings.extend(hdr_auto)
+    auto_mappings.extend(line_auto)
 
     wb.close()
 
@@ -1667,336 +1544,10 @@ def process_journal_2025(source_file, excel_template, output_file=None, output_d
     return process_journal_2026(source_file, excel_template, output_file=output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
 
 # ==============================================================================
-# CODE FOR SINGLE-SHEET TEMPLATES (v46.0, v47.0, v48.0)
-# ==============================================================================
-def process_journal_single_sheet(source_file, excel_template, output_file=None, output_dir=None, use_claude=False, claude_api_key=None, claude_model=None):
-    """Maps source journal entries into a Workday Submit Accounting Journal single-sheet template (v46, v47, v48)."""
-    spend_map = load_spend_category_map()
-
-    custom_output = output_file is not None
-    datewise_target = get_datewise_output_path(source_file, target_dir=output_dir, template_file=excel_template)
-    if output_file is None:
-        output_file = datewise_target
-
-    if not os.path.exists(excel_template):
-        raise FileNotFoundError(f"Cannot find target template: {excel_template}")
-
-    try:
-        if os.path.exists(output_file):
-            with open(output_file, "r+b"):
-                pass
-    except (PermissionError, FileNotFoundError):
-        print(f"\n[ERROR] '{output_file}' is currently open in Microsoft Excel.")
-        print("Please close Microsoft Excel and re-run.\n")
-        raise PermissionError(f"'{output_file}' is open in Excel.")
-
-    df = load_source_dataframe(source_file)
-    source_cols = list(df.columns) if hasattr(df, "columns") and df.columns else (list(df.iloc[0].keys()) if len(df) > 0 else [])
-    col_lookup = _build_col_lookup(source_cols)
-
-    print(f"Loading single-sheet Excel template: {excel_template}...")
-    wb = openpyxl.load_workbook(excel_template)
-
-    sheet_name = "Submit Accounting Journal"
-    if sheet_name not in wb.sheetnames:
-        sheet_name = wb.sheetnames[0]
-    ws = wb[sheet_name]
-
-    if ws.max_row >= 6:
-        print(f"Clearing Sheet '{sheet_name}' data rows 6 to {ws.max_row}...")
-        ws.delete_rows(6, ws.max_row - 5)
-
-    claude_res = None
-    if use_claude:
-        try:
-            agent = get_claude_agent()
-            if claude_api_key or claude_model:
-                agent.set_config(api_key=claude_api_key, model=claude_model)
-            if agent.is_available():
-                sample_rows = _extract_sample_rows(df, 3)
-                tpl_summary = {
-                    "is_two_sheet": False,
-                    "sheet_name": sheet_name,
-                    "sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws)],
-                }
-                claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
-                if claude_res.get("success"):
-                    print(f"\n[Claude AI Agent] Domain Skill Active: {agent.skill_source}")
-                    print(f"[Claude AI Agent] Model: {claude_res.get('model')}")
-                    print(f"[Claude AI Agent] Reasoning: {claude_res.get('reasoning_summary')}\n")
-        except Exception as e:
-            print(f"[Claude AI Agent] Ingestion notice: {e}. Falling back to rule engine.")
-
-    # Auto-discover any extra/new source or target columns beyond the core single-sheet positions
-    auto_mappings = _plan_single_sheet_mappings(source_cols, ws, col_lookup, claude_plan=claude_res)
-    if auto_mappings:
-        print(f"Auto-Discovered {len(auto_mappings)} Additional Column Mapping(s):")
-        for am in auto_mappings:
-            print(f"  + [{am['target_sheet']}] '{am['source_col']}' -> Col {am['target_col_letter']} ({am['target_header']}) via {am['match_method']}")
-
-    total_debits = 0.0
-    total_credits = 0.0
-    spend_matched_count = 0
-    missing_ledger_rows = 0
-
-    curr_row = 6
-    for idx, row in df.iterrows():
-        # Col B (2): Spreadsheet Key*
-        hk_raw = _pick_source_val(row, col_lookup, "headerkey")
-        jk_raw = _pick_source_val(row, col_lookup, "journalkey")
-        if pd.notna(hk_raw):
-            key_val = _safe_int_or_val(hk_raw, 1)
-        elif pd.notna(jk_raw):
-            key_val = clean_val(jk_raw)
-        else:
-            key_val = 1
-        ws.cell(row=curr_row, column=2, value=key_val)
-
-        # Col C (3): Add Only
-        ws.cell(row=curr_row, column=3, value=to_yn(_pick_source_val(row, col_lookup, "addonly")) or "Y")
-
-        # Col D (4): Accounting Journal
-        j_id = clean_val(jk_raw)
-        ws.cell(row=curr_row, column=4, value=j_id)
-
-        # Col E (5): Auto Complete
-        ws.cell(row=curr_row, column=5, value="Y")
-
-        # Col H (8): Accounting Journal ID
-        ws.cell(row=curr_row, column=8, value=j_id)
-
-        # Col I (9): Submit
-        ws.cell(row=curr_row, column=9, value=to_yn(_pick_source_val(row, col_lookup, "submit")) or "Y")
-
-        # Col M (13): Journal Number
-        ws.cell(row=curr_row, column=13, value=clean_val(_pick_source_val(row, col_lookup, "journalnumber")))
-
-        # Col O (15): Company*
-        ws.cell(row=curr_row, column=15, value=clean_val(_pick_source_val(row, col_lookup, "company")) or "LE01")
-
-        # Col P (16): Currency*
-        ws.cell(row=curr_row, column=16, value=clean_val(_pick_source_val(row, col_lookup, "currency")) or "USD")
-
-        # Col Q (17): Ledger Type*
-        lt = clean_val(_pick_source_val(row, col_lookup, "ledgertype")) or "Actuals"
-        ledger_type = "Actuals" if lt.upper() == "ACTUALS" else lt
-        ws.cell(row=curr_row, column=17, value=ledger_type)
-
-        # Col R (18): Book Code
-        ws.cell(row=curr_row, column=18, value=clean_val(_pick_source_val(row, col_lookup, "bookcode")))
-
-        # Col S (19): Accounting Date*
-        acct_date = clean_val(_pick_source_val(row, col_lookup, "accountingdate"))
-        if acct_date:
-            if isinstance(acct_date, (pd.Timestamp, datetime.datetime, datetime.date)):
-                acct_date_str = acct_date.strftime("%Y-%m-%d")
-            else:
-                acct_date_str = str(acct_date).split(" ")[0].strip()
-            cell_ad = ws.cell(row=curr_row, column=19, value=acct_date_str)
-            cell_ad.number_format = "@"
-
-        # Col T (20): Journal Source*
-        ws.cell(row=curr_row, column=20, value=clean_val(_pick_source_val(row, col_lookup, "journalsource")) or "Manual_Journal")
-
-        # Col X (24): Record Quantity
-        ws.cell(row=curr_row, column=24, value=clean_val(row.get("Record_Quantity")) or "N")
-
-        # Col Y (25): Journal Entry Memo
-        ws.cell(row=curr_row, column=25, value=clean_val(_pick_source_val(row, col_lookup, "journalentrymemo")))
-
-        # Col Z (26): External Reference ID
-        ws.cell(row=curr_row, column=26, value=clean_val(_pick_source_val(row, col_lookup, "journalextref")))
-
-        # Col AI (35): Row ID* (set to 1 for single-sheet Workday format)
-        ws.cell(row=curr_row, column=35, value=1)
-
-        # Col AJ (36): Line Order
-        raw_lo = _pick_source_val(row, col_lookup, "lineorder")
-        raw_rid = _pick_source_val(row, col_lookup, "row_id")
-        if pd.notna(raw_lo):
-            l_order = _safe_int_or_val(raw_lo, idx + 1)
-        elif pd.notna(raw_rid):
-            l_order = _safe_int_or_val(raw_rid, idx + 1)
-        else:
-            l_order = idx + 1
-        ws.cell(row=curr_row, column=36, value=l_order)
-
-        # Col AK (37): Line Company
-        ws.cell(row=curr_row, column=37, value=clean_val(_pick_source_val(row, col_lookup, "linecompany")) or clean_val(_pick_source_val(row, col_lookup, "company")) or "LE01")
-
-        # Col AL (38): Ledger Account*
-        acct_clean = clean_ledger_account(_pick_source_val(row, col_lookup, "ledgeraccount"))
-        if acct_clean is None:
-            missing_ledger_rows += 1
-        cell_acct = ws.cell(row=curr_row, column=38, value=acct_clean)
-        if isinstance(acct_clean, int):
-            cell_acct.number_format = "#,##0"
-        elif acct_clean is not None:
-            cell_acct.number_format = "@"
-
-        # Col AM (39): Account Set
-        ws.cell(row=curr_row, column=39, value=clean_val(_pick_source_val(row, col_lookup, "accountset")) or "ACCOUNT_SET")
-
-        # Col AP (42): Debit Amount
-        deb_val = clean_amount(_pick_source_val(row, col_lookup, "debitamount"))
-        cell_deb = ws.cell(row=curr_row, column=42, value=deb_val)
-        if deb_val is not None:
-            cell_deb.number_format = "#,##0.00"
-            total_debits += deb_val
-
-        # Col AQ (43): Credit Amount
-        crd_val = clean_amount(_pick_source_val(row, col_lookup, "creditamount"))
-        cell_crd = ws.cell(row=curr_row, column=43, value=crd_val)
-        if crd_val is not None:
-            cell_crd.number_format = "#,##0.00"
-            total_credits += crd_val
-
-        # Col AR (44): Currency
-        ws.cell(row=curr_row, column=44, value=clean_val(_pick_source_val(row, col_lookup, "linecurrency")) or "USD")
-
-        # Col AZ (52): Memo - mapped directly from LineMemo. If empty or "NULL", strictly left blank with no value (zero fallback to JournalEntryMemo)
-        memo = clean_memo(_pick_source_val(row, col_lookup, "linememo"))
-        ws.cell(row=curr_row, column=52, value=memo)
-
-        # Col BA (53): External Reference ID
-        ws.cell(row=curr_row, column=53, value=clean_val(_pick_source_val(row, col_lookup, "lineextref")))
-
-        # Col BB (54): Budget Date
-        ws.cell(row=curr_row, column=54, value=parse_date(_pick_source_val(row, col_lookup, "budgetdate")))
-
-        # Worktag Columns:
-        # Col BC (55): Cost Center formatted as 3-digit number (e.g. '000', '090', '200')
-        cc_3digit = clean_cost_center(_pick_source_val(row, col_lookup, "costcenter"))
-        cell_cc = ws.cell(row=curr_row, column=55, value=cc_3digit)
-        if cc_3digit is not None:
-            cell_cc.number_format = "@"
-
-        # Col BE (57): Spend Category mapped from Spend Categories.xlsx
-        acct_key = str(acct_clean).strip() if acct_clean is not None else ""
-        mapped_sc = spend_map.get(acct_key) or clean_val(_pick_source_val(row, col_lookup, "spendcategory"))
-        ws.cell(row=curr_row, column=57, value=mapped_sc)
-        if mapped_sc:
-            spend_matched_count += 1
-
-        # Col BG (59): Business Unit
-        ws.cell(row=curr_row, column=59, value=clean_val(_pick_source_val(row, col_lookup, "balancingworktagaffiliate")))
-
-        # Col BI (61): Custom Organization
-        ws.cell(row=curr_row, column=61, value=clean_val(_pick_source_val(row, col_lookup, "customorganization")))
-
-        # Col BK (63): Custom Worktag 1
-        ws.cell(row=curr_row, column=63, value=clean_val(_pick_source_val(row, col_lookup, "customworktag1")))
-
-        # Col BM (65): Revenue Category
-        ws.cell(row=curr_row, column=65, value=clean_val(_pick_source_val(row, col_lookup, "revenuecategory")))
-
-        # Auto-discovered extra source/target columns
-        for am in auto_mappings:
-            raw_v = row.get(am["source_col"])
-            tgt_h = (am.get("target_header") or "").lower()
-            if "affiliate" in tgt_h or "affliate" in tgt_h or am.get("field_key") == "intercompanyaffiliate":
-                val = clean_intercompany_affiliate(raw_v)
-            else:
-                val = _coerce_auto_val(raw_v, am["target_format"])
-            if val is not None:
-                ws.cell(row=curr_row, column=am["target_col_idx"], value=val)
-
-        curr_row += 1
-
-    total_lines = len(df)
-    version_id = _detect_template_version_tag(excel_template)
-    integrity_errors, variance = _validate_accounting_invariants(
-        total_lines=total_lines,
-        total_debits=total_debits,
-        total_credits=total_credits,
-        missing_ledger_rows=missing_ledger_rows,
-    )
-
-    print(f"\n[SINGLE-SHEET MAPPING SUMMARY ({version_id})] Mapped '{source_file}':")
-    print(f"  - Sheet ('{sheet_name}'): {total_lines} rows written (Rows 6 to {curr_row - 1})")
-    print(f"  - Spend Categories Mapped: {spend_matched_count} / {total_lines} lines from '{SPEND_MAPPING_FILE}'")
-    print(f"  - Auto-Discovered Extra Mappings: {len(auto_mappings)}")
-    print(f"  - Total Debits:  ${total_debits:,.2f}")
-    print(f"  - Total Credits: ${total_credits:,.2f}")
-    print(f"  - Net Variance:  ${variance:,.2f} ({'BALANCED' if variance == 0 else 'UNBALANCED'})")
-
-    if integrity_errors:
-        wb.close()
-        err_msg = "Accounting integrity check failed: " + " ".join(integrity_errors)
-        _run_logger.warning("event=accounting_integrity_failed template=%s variance=%s", version_id, variance)
-        return {
-            "success": False,
-            "integrity_passed": False,
-            "integrity_errors": integrity_errors,
-            "error": err_msg,
-            "template_version": version_id,
-            "source_file": source_file,
-            "target_file": None,
-            "total_journals": 1,
-            "total_lines_written": total_lines,
-            "total_source_rows": total_lines,
-            "spend_categories_mapped": spend_matched_count,
-            "auto_mapped_columns": auto_mappings,
-            "total_debit": round(total_debits, 2),
-            "total_credit": round(total_credits, 2),
-            "variance": variance,
-            "is_balanced": False,
-            "output_file": None,
-            "claude_ai": claude_res,
-        }
-
-    os.makedirs(os.path.dirname(output_file) if os.path.dirname(output_file) else ".", exist_ok=True)
-    print(f"Saving workbook to output: {output_file}...")
-    wb.save(output_file)
-
-    if not custom_output:
-        root_copy = os.path.basename(output_file)
-        if os.path.abspath(output_file) != os.path.abspath(root_copy):
-            try:
-                wb.save(root_copy)
-                print(f"Also saved root copy: {root_copy}")
-            except Exception:
-                pass
-
-    wb.close()
-    print(f"SUCCESS: Single-sheet ({version_id}) file mapped and saved.\n")
-
-    claude_used = bool(claude_res and claude_res.get("used_ai") and claude_res.get("success"))
-    claude_core_count = len(col_lookup.get("claude_overrides", {}))
-    mapping_engine = "claude_ai" if claude_used else "local_fallback"
-    fallback_reason = None if claude_used else (
-        (claude_res or {}).get("error")
-        if use_claude else "Local Rule Engine explicitly selected"
-    )
-
-    return {
-        "success": True,
-        "integrity_passed": True,
-        "integrity_errors": [],
-        "mapping_engine": mapping_engine,
-        "claude_core_fields_mapped": claude_core_count,
-        "fallback_reason": fallback_reason,
-        "template_version": version_id,
-        "source_file": source_file,
-        "target_file": output_file,
-        "total_journals": 1,
-        "total_lines_written": total_lines,
-        "total_source_rows": total_lines,
-        "spend_categories_mapped": spend_matched_count,
-        "auto_mapped_columns": auto_mappings,
-        "total_debit": round(total_debits, 2),
-        "total_credit": round(total_credits, 2),
-        "variance": variance,
-        "is_balanced": variance == 0,
-        "output_file": output_file,
-        "claude_ai": claude_res,
-    }
-
-# ==============================================================================
 # MAIN DISPATCHER & BULK PROCESSOR (MAX 12 FILES)
 # ==============================================================================
 def resolve_template_path(template_name):
-    """Resolves template ID (v45, v46, v47, v48) or filename to full path."""
+    """Resolves Workday v45.1 Import Accounting Journal template ID or filename to full path."""
     if not template_name:
         return find_target_file("Import_Accounting_Journal_v45.1.template.xlsx")
     req = str(template_name).strip()
@@ -2032,20 +1583,20 @@ def process_journal(source_file=None, excel_template=None, output_file=None, out
     if not os.path.exists(excel_template):
         raise FileNotFoundError(f"Cannot find target template: {excel_template}")
 
-    # Inspect template to decide two-sheet vs single-sheet
+    # Verify required v45.1 Import Accounting Journal two-sheet structure
     wb = openpyxl.load_workbook(excel_template, read_only=True)
     sheets = wb.sheetnames
     wb.close()
 
-    is_two_sheet = (SHEET_HEADER in sheets and SHEET_LINES in sheets)
+    if SHEET_HEADER not in sheets or SHEET_LINES not in sheets:
+        raise ValueError(
+            f"Unsupported Workday EIB template '{excel_template}': expected two-sheet v45.1 sheets "
+            f"'{SHEET_HEADER}' and '{SHEET_LINES}'."
+        )
 
-    if is_two_sheet:
-        if "2025" in str(resolved_source):
-            return process_journal_2025(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
-        else:
-            return process_journal_2026(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
-    else:
-        return process_journal_single_sheet(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
+    if "2025" in str(resolved_source):
+        return process_journal_2025(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
+    return process_journal_2026(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
 
 def process_bulk(source_files, excel_template=None, output_dir=None, output_prefix=None, use_claude=True, claude_api_key=None, claude_model=None):
     """Processes up to 12 source files sequentially into the selected Workday EIB template."""
@@ -2159,7 +1710,7 @@ def main():
         if os.path.exists(folder):
             for fname in os.listdir(folder):
                 full_p = os.path.join(folder, fname) if folder != "." else fname
-                if fname.endswith(".xlsx") and ("import" in fname.lower() or "submit" in fname.lower()) and full_p not in existing_targets:
+                if fname.endswith(".xlsx") and "import" in fname.lower() and full_p not in existing_targets:
                     existing_targets.append(full_p)
 
     # 1. Ask user which file to select (show source file names)

@@ -27,7 +27,6 @@ __pycache__/
 # Local generated outputs (kept locally only)
 output/
 /Import_Accounting_Journal_*.xlsx
-/Submit_Accounting_Journal_*.xlsx
 
 # Reference data, templates & sample datasets (bundled inside WorkdayEIBStudio.exe via Releases)
 source/
@@ -39,7 +38,6 @@ spend category 1.xlsx
 # Auxiliary / legacy local files not needed in GitHub repository
 frontend/journal_data.js
 mapping_import_accounting_journal.json
-mapping_submit_accounting_journal.json
 agent.md
 test_claude_integration.py
 /test_app_playwright.py

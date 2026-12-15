@@ -1,6 +1,6 @@
 # Workday Accounting Journal EIB Ingest Studio — How It Works
 
-This document describes the end-to-end architecture, **Claude AI primary / Local Rule Engine fallback** mapping pipeline, Microsoft Fabric integration, security controls, and Workday `v45.1` transformation rules for **Workday Accounting Journal EIB Ingest Studio (`v2.1.1`)**.
+This document describes the end-to-end architecture, **Claude AI primary / Local Rule Engine fallback** mapping pipeline, Microsoft Fabric integration, security controls, and Workday `v45.1` transformation rules for **Workday Accounting Journal EIB Ingest Studio (`v2.1.2`)**.
 
 ---
 
@@ -11,7 +11,7 @@ This document describes the end-to-end architecture, **Claude AI primary / Local
 ### Core Design Principles
 1. **Self-Contained Executable**: All runtime assets—the official Workday `v45.1` template (`Import_Accounting_Journal_v45.1.template.xlsx`), master Spend Category lookup (`Spend Categories.xlsx`, 159 accounts), Claude domain skill (`SKILL.md`), and self-hosted UI—are bundled inside `WorkdayEIBStudio.exe`.
 2. **Claude AI Primary + Local Rule Engine Fallback**:
-   - When configured and explicitly opted-in, **Claude AI Agent** analyzes the complete source schema (headers, inferred types, null counts, and synthetic placeholders—never raw values) and maps all 31 core Workday Header, Line, and Worktag fields plus extra Workday columns.
+   - When configured and explicitly opted-in, **Claude AI Agent** analyzes the complete source schema (headers, inferred types, null counts, and synthetic placeholders—never raw values) and maps all 30 core Workday `v45.1` Header, Line, and Worktag fields plus extra Workday columns.
    - Whenever Claude is unconfigured, offline, disabled by policy, not opted-in, errors, or leaves any field unmapped, the deterministic **Local Rule Engine** takes over automatically with zero interruption.
 3. **Deterministic Financial Invariants**: Regardless of whether Claude AI or the Local Rule Engine produced the column plan, local Python code independently enforces Debit/Credit anti-swap checks, exact `$0.00` balance validation, `NULL` memo blanking, 3-digit Cost Center formatting, Spend Category lookup, underscore stripping for Intercompany Affiliates, and spreadsheet formula neutralization.
 
@@ -91,7 +91,7 @@ This document describes the end-to-end architecture, **Claude AI primary / Local
    - Extracts only source column names, inferred data types (`integer`, `decimal`, `date`, `string`, `empty`), null counts, and synthetic placeholders (e.g., `<DECIMAL>`, `<DATE>`, `<TEXT>`).
    - **Never transmits** real monetary amounts, account numbers, journal memos, emails, or customer/vendor names to Anthropic.
 3. **Full-Schema Mapping (`ALLOWED_AI_CORE_KEYS`)**:
-   - Claude maps up to **31 core Workday fields** across Header, Line, and Worktag sections (mapped internally via `CLAUDE_TO_INTERNAL_CORE_KEY`) plus any extra matching Workday Row 5 columns in `auto_discovered_mappings`.
+   - Claude maps up to **30 core Workday `v45.1` fields** across Header, Line, and Worktag sections (mapped internally via `CLAUDE_TO_INTERNAL_CORE_KEY`) plus any extra matching Workday Row 5 columns in `auto_discovered_mappings`.
    - This allows completely custom ERP exports (e.g., `BatchRef`, `EntityOrg`, `GL_Code`, `Dr_Val`, `Cr_Val`, `DeptNum`, `PartnerCo`) to map cleanly into Workday `v45.1` without manual renaming.
 4. **Independent Local Safety Validation (`validate_ai_mapping_response`)**:
    - Strict schema validation rejects unexpected keys or invalid column names.

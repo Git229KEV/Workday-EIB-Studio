@@ -57,7 +57,6 @@ ALLOWLISTED_ENUM_SOURCE_FIELDS = frozenset({
     "currencycode",
     "linecurrency",
     "ledgertype",
-    "submit",
     "addonlyjournal",
     "addonly",
     "recordquantity",
@@ -71,7 +70,6 @@ ALLOWED_AI_CORE_KEYS = frozenset({
     "header_key",
     "journal_key",
     "add_only",
-    "submit",
     "company",
     "line_company",
     "currency",
@@ -110,7 +108,6 @@ CLAUDE_TO_INTERNAL_CORE_KEY = {
     "header_key": "headerkey",
     "journal_key": "journalkey",
     "add_only": "addonly",
-    "submit": "submit",
     "company": "company",
     "line_company": "linecompany",
     "currency": "currency",
@@ -311,7 +308,6 @@ def load_skill_text():
     fallback_skill = """
 # Workday Accounting Journal EIB Mapping Skill
 - Two-sheet template v45.1: Sheet 1 (Import Accounting Journal) headers, Sheet 2 (Journal Entry Line Replacement) lines.
-- Single-sheet templates v46.0, v47.0, v48.0: Submit Accounting Journal.
 - Strip underscores directly from Intercompany Affiliate (e.g. 'LE_04' -> 'LE04').
 - Format Cost Center as 3 digits with leading zeros (e.g. '0' -> '000', '90' -> '090').
 - Map Ledger Account to Column F, Account Set to Column G.
@@ -496,23 +492,14 @@ def validate_ai_mapping_response(
     if validated_core.get("debit") and validated_core.get("credit") and validated_core["debit"] == validated_core["credit"]:
         raise UserValidationError("AI mapping mapped both Debit Amount and Credit Amount to the same source column.")
 
-    # Build authoritative lookup of valid target sheets & headers from the actual loaded template
+    # Build authoritative lookup of valid target sheets & headers from the actual loaded v45.1 template
     valid_sheets: dict[str, dict[str, dict]] = {}
     if isinstance(target_template_schema, dict):
-        if target_template_schema.get("is_two_sheet"):
-            for s_name, key in (
-                ("Import Accounting Journal", "header_sheet"),
-                ("Journal Entry Line Replacement", "lines_sheet"),
-            ):
-                entries = target_template_schema.get(key, [])
-                valid_sheets[s_name] = {
-                    _norm_token(e.get("header")): e
-                    for e in entries
-                    if isinstance(e, dict) and e.get("header")
-                }
-        else:
-            s_name = target_template_schema.get("sheet_name") or "Submit Accounting Journal"
-            entries = target_template_schema.get("sheet", [])
+        for s_name, key in (
+            ("Import Accounting Journal", "header_sheet"),
+            ("Journal Entry Line Replacement", "lines_sheet"),
+        ):
+            entries = target_template_schema.get(key, [])
             valid_sheets[s_name] = {
                 _norm_token(e.get("header")): e
                 for e in entries
@@ -949,7 +936,6 @@ The JSON must strictly follow this exact schema (no extra keys):
     "header_key": "exact_source_column_name or null",
     "journal_key": "exact_source_column_name or null",
     "add_only": "exact_source_column_name or null",
-    "submit": "exact_source_column_name or null",
     "company": "exact_source_column_name or null",
     "line_company": "exact_source_column_name or null",
     "currency": "exact_source_column_name or null",
@@ -981,7 +967,7 @@ The JSON must strictly follow this exact schema (no extra keys):
   "auto_discovered_mappings": [
     {{
       "source_col": "exact_source_column_name",
-      "target_sheet": "Import Accounting Journal or Journal Entry Line Replacement or Submit Accounting Journal",
+      "target_sheet": "Import Accounting Journal or Journal Entry Line Replacement",
       "target_header": "exact_target_column_header_from_template",
       "target_col_idx": 12,
       "confidence": 0.95,

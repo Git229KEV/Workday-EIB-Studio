@@ -1,6 +1,6 @@
 ---
 name: workday-eib-mapper
-description: Specialized domain skill for Claude AI Agent to autonomously analyze, map, and validate accounting journal schemas from arbitrary CSV/Excel source files to Workday EIB spreadsheet templates (v45.1 two-sheet, v46.0–v48.0 single-sheet).
+description: Specialized domain skill for Claude AI Agent to autonomously analyze, map, and validate accounting journal schemas from arbitrary CSV/Excel source files to the official Workday v45.1 Import Accounting Journal two-sheet EIB spreadsheet template.
 ---
 
 # Workday Accounting Journal EIB Mapping Skill (Claude AI Agent)
@@ -9,20 +9,19 @@ This skill provides comprehensive instructions, accounting domain rules, field s
 
 ---
 
-## 1. Workday EIB Template Architectures
+## 1. Workday EIB Template Architecture (`v45.1` Two-Sheet)
 
-### 1.1 Two-Sheet Architecture (`v45.1`)
 - **Sheet 1 (`Import Accounting Journal`)**: Contains journal header records (Rows 1–5 metadata, Row 6+ data).
   - `Header Key*` (`Col B` / Col 2): Unique integer identifier (`1..N`) for each distinct journal header.
   - `Add Only` (`Col C` / Col 3): Defaults to `'Y'`.
-  - `Accounting Journal` (`Col E` / Col 5): **Identical** to Column F (`Accounting Journal ID`).
+  - `Accounting Journal` (`Col E` / Col 5): **Strictly Blank (`None`)** across all data rows.
   - `Accounting Journal ID` (`Col F` / Col 6): Journal identification string (e.g. `01-2026-P2-01`).
   - `Company*` (`Col L` / Col 12): Primary Company Reference ID (e.g. `LE01`).
   - `Currency*` (`Col M` / Col 13): Currency code (e.g. `USD`).
   - `Ledger Type*` (`Col N` / Col 14): Standardized to `Actuals`.
   - `Accounting Date*` (`Col P` / Col 16): Formatted as `YYYY-MM-DD`.
   - `Journal Source*` (`Col Q` / Col 17): Standardized to `Manual_Journal`.
-  - `Record Quantity` (`Col U` / Col 21): Set to `'N'`.
+  - `Record Quantity` (`Col U` / Col 21): **Strictly Blank (`None`)** across all data rows.
   - `Journal Entry Memo` (`Col V` / Col 22): Header-level narrative.
   - `External Reference ID` (`Col W` / Col 23): Journal external reference.
   - `Auto Complete` (`Col AG` / Col 33): Set to `'Y'`.
@@ -45,10 +44,6 @@ This skill provides comprehensive instructions, accounting domain rules, field s
   - `Cost Center` (`Col AA` / Col 27): **Strictly formatted as a 3-digit text** (e.g. `'000'`, `'090'`, `'070'`, `'200'`) with leading zeros preserved.
   - `Intercompany Affiliate` (`Col AC` / Col 29): Auto-detected across Workday & ERP column variants. **All underscores must be stripped with zero spaces added** (e.g. `'LE_04'` -> `'LE04'`).
   - `Balancing Worktag Affiliate` (`Col AE` / Col 31): Business Unit worktag.
-
-### 1.2 Single-Sheet Architectures (`v46.0`, `v47.0`, `v48.0`)
-- **Sheet (`Submit Accounting Journal`)**: Combined header and line records on a single sheet.
-  - Standard columns align with the single-sheet schema (`Col B` Spreadsheet Key, `Col L` Ledger Account, `Col AP` Debit, `Col AQ` Credit, etc.).
 
 ---
 
