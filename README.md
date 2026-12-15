@@ -22,8 +22,6 @@
   <a href="./SECURITY.md"><strong>Security &amp; Hardening</strong></a>
   &nbsp;•&nbsp;
   <a href="#quick-start"><strong>Quick Start</strong></a>
-  &nbsp;•&nbsp;
-  <a href="#workday-eib-v451-mapping-specifications"><strong>Field Mapping Specs</strong></a>
 </p>
 
 </div>
@@ -32,10 +30,10 @@
 
 ## Overview
 
-**Workday Accounting Journal EIB Ingest Studio** is a standalone, security-hardened Windows desktop application (`WorkdayEIBStudio.exe`) that ingests raw ERP/accounting journal files (`.xlsx` / `.csv`) or live **Microsoft Fabric** Warehouse GL queries and writes official **Workday v45.1 Two-Sheet Import Accounting Journal** EIB workbooks—preserving all Workday XML metadata, schemas, and headers in Rows `1–5` with guaranteed `$0.00` debit/credit balance integrity.
+**Workday Accounting Journal EIB Ingest Studio** is a standalone, security-hardened Windows desktop application (`WorkdayEIBStudio.exe`) that ingests raw ERP/accounting journal files (`.xlsx` / `.csv`) or live **Microsoft Fabric** Warehouse GL queries and writes official **Workday v45.1 Two-Sheet Import Accounting Journal** EIB workbooks—preserving all Workday XML metadata, schemas, and headers in Rows `1–5`.
 
 > [!NOTE]
-> **Self-Contained Executable**: The published [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/latest) is pre-packed with the official Workday `v45.1` EIB template (`Import_Accounting_Journal_v45.1.template.xlsx`), the master Spend Category reference lookup (`Spend Categories.xlsx`, 159 accounts), the Claude Workday EIB skill (`SKILL.md`), and all self-hosted UI assets. No Python installation, local web server, or external template files are required to run the app.
+> **Self-Contained Executable**: The published [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/latest) is pre-packed with the official Workday `v45.1` EIB template (`Import_Accounting_Journal_v45.1.template.xlsx`), the master Spend Category reference lookup, the Claude Workday EIB skill (`SKILL.md`), and all self-hosted UI assets. No Python installation, local web server, or external template files are required to run the app.
 
 ---
 
@@ -118,59 +116,11 @@ flowchart TD
 | Area | Controls & Capabilities |
 | :--- | :--- |
 | **Titlebar & Engine Settings** | Displays active engine badge (`Claude Sonnet 5.5 (Primary)` or `Local Engine (Fallback)`). Opens the Engine Settings modal to manage Anthropic API keys in Windows Credential Manager, pick Claude models, acknowledge schema-only privacy, and test connectivity. |
-| **Step 1 — Source Data** | Toggle between **Upload local file** (1–12 `.xlsx`/`.csv` files with instant row/journal & schema inspection) and **Query Microsoft Fabric** (`OneView-Prod` > `wh_oneview` with Company sync, Fiscal Year, and Period range selectors). |
+| **Step 1 — Source Data** | Toggle between **Upload local file** (1–12 `.xlsx`/`.csv` files with instant row/journal & schema inspection) and **Query Microsoft Fabric**. |
 | **Step 2 — Destination** | Pick an authorized local save folder and specify a custom `.xlsx` output filename (or optional bulk prefix). |
 | **Step 3 — EIB Template** | Dedicated **v45.1 Import Accounting Journal** two-sheet template card (`Import Accounting Journal` + `Journal Entry Line Replacement`). |
 | **Right Panel — Queue & Validation** | Live file queue with per-file row counts, discovered extra columns, status chips, and 3 real-time accounting validation rows (**Debit / Credit balance**, **LineMemo null handling**, **Worktags & 5-digit accounts**). |
 | **Right Panel — Activity Console** | Clean, structured event stream with `HH:MM:SS` timestamps, color-coded category pills, labeled run dividers, 2×2 completion summary cards, event counter, and **Copy log** / **Clear log** controls. |
-
----
-
-## Workday EIB `v45.1` Mapping Specifications
-
-> [!IMPORTANT]
-> In both sheets of `Import_Accounting_Journal_v45.1.template.xlsx`, **Rows 1 to 5** contain mandatory Workday EIB XML metadata and headers and are preserved **100% untouched**. Populated data strictly starts at **Row 6**.
-
-### Sheet 1: `Import Accounting Journal` (Headers)
-
-| Col | Index | Workday EIB Field | Rule / Transformation |
-| :---: | :---: | :--- | :--- |
-| **`B`** | `2` | **Header Key\*** | Sequential integer (`1..N`) per unique journal header. |
-| **`C`** | `3` | **Add Only** | `AddOnlyJournal` (`'Y'` or `'N'`; default `'Y'`). |
-| **`E`** | `5` | **Accounting Journal** | **Strictly blank (`None`)** across all data rows. |
-| **`F`** | `6` | **Accounting Journal ID** | Mapped from `AccountingJournalID` / `JournalKey`. |
-| **`L`** | `12` | **Company\*** | Mapped from `CompanyReferenceID` (default `'LE01'`). |
-| **`M`** | `13` | **Currency\*** | Mapped from `Currency` (default `'USD'`). |
-| **`N`** | `14` | **Ledger Type\*** | Standardized to `'Actuals'`. |
-| **`P`** | `16` | **Accounting Date\*** | Formatted as `YYYY-MM-DD`. |
-| **`Q`** | `17` | **Journal Source\*** | Mapped from `JournalSource` (default `'Manual_Journal'`). |
-| **`U`** | `21` | **Record Quantity** | **Strictly blank (`None`)** across all data rows. |
-| **`V`** | `22` | **Journal Entry Memo** | Header memo (formula-injection neutralized). |
-| **`W`** | `23` | **External Reference ID** | Mapped from `JournalExternalReferenceID`. |
-| **`AG`** | `33` | **Auto Complete** | Always populated as `'Y'`. |
-
-### Sheet 2: `Journal Entry Line Replacement` (Lines)
-
-| Col | Index | Workday EIB Field | Rule / Transformation |
-| :---: | :---: | :--- | :--- |
-| **`B`** | `2` | **Header Key** | Foreign key linked to Sheet 1 `Header Key*`. |
-| **`C`** | `3` | **Line Key** | Mapped from `ROW_ID` (`1..N`). |
-| **`D`** | `4` | **Line Order** | Mapped from `LineOrder` (`1..N`). |
-| **`E`** | `5` | **Line Company** | Mapped from `LineCompanyReferenceID` (default `'LE01'`). |
-| **`F`** | `6` | **Ledger Account** | Numeric accounts stored as integers (`74900`); alphanumeric subaccounts preserved as text (`'18000_01_02'`). |
-| **`G`** | `7` | **Account Set** | Default `'ACCOUNT_SET'`. |
-| **`J`** | `10` | **Debit Amount** | Float rounded to 2 decimals; explicit `0.0` preserved. |
-| **`K`** | `11` | **Credit Amount** | Float rounded to 2 decimals; explicit `0.0` preserved. |
-| **`L`** | `12` | **Currency** | Mapped from `LineCurrency` (default `'USD'`). |
-| **`T`** | `20` | **Memo** | `LineMemo` sanitized: `'NULL'` / `'NONE'` / `'NAN'` / empty -> **strictly blank (`None`)**, zero fallback to header memo. |
-| **`U`** | `21` | **External Reference ID** | Mapped from `JournalLineExternalReferenceID`. |
-| **`V`** | `22` | **Budget Date** | Formatted as `YYYY-MM-DD`. |
-| **`W`** | `23` | **Revenue Category** | Mapped from `Worktag_Revenue_Category_ID`. |
-| **`Y`** | `25` | **Spend Category** | Auto-mapped from `Spend Categories.xlsx` (159 rules) by Ledger Account, with fallback to source Spend Category. |
-| **`AA`** | `27` | **Cost Center** | Zero-padded **3-digit text** (`'000'`, `'070'`, `'090'`, `'200'`) with Excel `@` format. |
-| **`AC`** | `29` | **Intercompany Affiliate** | Underscores stripped completely with no spaces (`'LE_04'` -> `'LE04'`). |
-| **`AE`** | `31` | **Balancing Worktag Affiliate** | Mapped from `Worktag_Business_Unit_ID`. |
-| **Dynamic** | *Auto* | **Extra Columns** | Additional Workday Row 5 columns mapped automatically by Claude AI (or local schema discovery). |
 
 ---
 
