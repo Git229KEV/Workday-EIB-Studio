@@ -306,13 +306,13 @@ def load_skill_text():
                 pass
 
     fallback_skill = """
-# Workday Accounting Journal EIB Mapping Skill
-- Two-sheet template v45.1: Sheet 1 (Import Accounting Journal) headers, Sheet 2 (Journal Entry Line Replacement) lines.
-- Strip underscores directly from Intercompany Affiliate (e.g. 'LE_04' -> 'LE04').
-- Format Cost Center as 3 digits with leading zeros (e.g. '0' -> '000', '90' -> '090').
-- Map Ledger Account to Column F, Account Set to Column G.
-- Debit and Credit amounts: zeros in source must be populated as 0.0.
-- Empty or 'NULL' LineMemo must remain strictly blank.
+# Workday Accounting Journal EIB Mapping Skill (v45.1 Two-Sheet)
+- Claude AI handles 100% of schema mapping; Python handles validation, transformation, and execution.
+- Sheet 1 (Import Accounting Journal): headers; Sheet 2 (Journal Entry Line Replacement): lines.
+- Prefer AccountingJournalID for journal_key (Col F); HeaderKey for header_key (Col B).
+- Leave Col E (Accounting Journal) and Col U (Record Quantity) strictly blank; ignore *IDType columns.
+- Map OptionalBalancingWorktags_Business_Unit_ID to Sheet 1 'Balancing Worktag' in auto_discovered_mappings.
+- Never swap Debit and Credit columns.
 """
     return fallback_skill, "embedded_builtin"
 
@@ -926,30 +926,32 @@ class ClaudeAgent:
         if is_external_ai_disabled_by_policy():
             return {
                 "success": False,
-                "error": "External AI mapping is disabled by organization policy. Using local deterministic rules.",
+                "error": "External AI mapping is disabled by organization policy.",
                 "used_ai": False,
-                "fallback_to_rules": True,
             }
 
         if not self.is_available():
             return {
                 "success": False,
-                "error": "Claude AI Agent is not configured. Using local deterministic rules.",
+                "error": "Claude AI Agent is not configured. Open Engine Settings to configure your Anthropic API key and enable Claude AI.",
                 "used_ai": False,
-                "fallback_to_rules": True,
             }
 
-        system_prompt = f"""You are the PRIMARY Workday Accounting Journal EIB Ingest AI Agent.
-Your job is to handle the ENTIRE semantic column mapping from raw source accounting columns (names + inferred data types) to official Workday EIB spreadsheet columns (Headers, Lines, Worktags, and Extra Columns).
-The local deterministic engine is used ONLY as a fallback if you are unavailable or for any field left null. All workbook writes and accounting balance invariants ($0.00 Debit/Credit variance) are verified independently locally.
+        system_prompt = f"""You are the SOLE schema mapping agent for Workday Accounting Journal EIB Ingest Studio (v45.1 Two-Sheet).
+Your job is to handle 100% of the semantic column mapping from raw source accounting columns (names + inferred data types) to the official Workday v45.1 EIB spreadsheet columns (Sheet 1: Import Accounting Journal; Sheet 2: Journal Entry Line Replacement).
+There is NO local alias mapper in Python: Python ONLY performs mapping validation, data transformation, Spend Category lookup, $0.00 balance verification, and workbook execution using the exact column mappings you return.
 
-You MUST adhere to the following domain skill instructions:
+You MUST adhere to the following authoritative domain skill instructions:
 {self.skill_text}
 
 OUTPUT INSTRUCTION:
 Return ONLY a valid JSON object (no markdown code blocks, no preamble, no commentary outside JSON).
 Map EVERY applicable core source column in core_mappings using the EXACT source column name (or null if absent).
-IMPORTANT: Do NOT repeat columns already mapped in core_mappings inside auto_discovered_mappings. Use auto_discovered_mappings ONLY for extra non-core template columns (e.g. Supplier, Customer, Project, Fund, Grant, Location, Document Link, Exclude from Spend Report). Keep reasoning concise.
+IMPORTANT:
+- Prefer AccountingJournalID for journal_key when both AccountingJournalID and JournalKey exist.
+- Do NOT repeat columns already mapped in core_mappings inside auto_discovered_mappings.
+- Use auto_discovered_mappings ONLY for extra non-core template columns present in the supplied template headers (e.g. OptionalBalancingWorktags_Business_Unit_ID -> Sheet 1 'Balancing Worktag', Supplier, Customer, Project, Fund, Grant, Location, Document Link, Exclude from Spend Report).
+- Keep reasoning concise.
 The JSON must strictly follow this exact schema (no extra keys):
 {{
   "reasoning_summary": "High-level explanation of source schema and complete mapping strategy",

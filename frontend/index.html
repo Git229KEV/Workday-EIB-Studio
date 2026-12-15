@@ -630,27 +630,27 @@
         </div>
 
         <div class="space-y-2">
-          <label class="field-label block">Active mapping engine</label>
+          <label class="field-label block">Pipeline architecture</label>
           <div class="engine-mode-grid">
-            <div id="engineCardClaude" tabindex="0" class="template-card is-selected flex flex-col justify-between gap-2">
+            <div class="template-card is-selected flex flex-col justify-between gap-2" style="cursor: default;">
               <div class="flex items-center justify-between gap-2">
                 <i data-lucide="bot" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
-                <input type="radio" name="engineModeRadio" id="radioEngineClaude" value="claude" checked class="accent-emerald-500">
+                <span class="badge-pill" style="background-color: var(--accent-subtle); color: var(--success);">Mapping</span>
               </div>
               <div>
-                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (Primary)</div>
-                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Handles full Workday EIB mapping via Anthropic API, with automatic local fallback.</p>
+                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Claude AI Agent (SKILL.md)</div>
+                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Handles 100% of column mapping via schema-only metadata using the Workday domain skill.</p>
               </div>
             </div>
 
-            <div id="engineCardLocal" tabindex="0" class="template-card flex flex-col justify-between gap-2">
+            <div class="template-card flex flex-col justify-between gap-2" style="cursor: default;">
               <div class="flex items-center justify-between gap-2">
-                <i data-lucide="cpu" class="w-4 h-4 shrink-0" style="color: var(--text-secondary);"></i>
-                <input type="radio" name="engineModeRadio" id="radioEngineLocal" value="local" class="accent-emerald-500">
+                <i data-lucide="shield-check" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+                <span class="badge-pill" style="background-color: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);">Local Python</span>
               </div>
               <div>
-                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Local Rule Engine (Fallback)</div>
-                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Deterministic 100% offline fallback engine. Used automatically if Claude AI is unavailable.</p>
+                <div class="font-semibold text-[13px]" style="color: var(--text-primary);">Validation &amp; Execution</div>
+                <p class="text-[11.5px] mt-0.5 leading-snug" style="color: var(--text-secondary);">Validates Claude's map, transforms data locally, enforces $0.00 balance, and writes v45.1 Excel.</p>
               </div>
             </div>
           </div>
@@ -699,7 +699,7 @@
               <span>Latest AI reasoning summary</span>
             </div>
             <div id="claudeReasoningText" class="text-[11.5px] leading-snug max-h-20 overflow-y-auto" style="color: var(--text-secondary);">
-              Claude AI handles complete header, line, and worktag column mapping using schema-only metadata; Local Rule Engine acts as automatic offline fallback and enforces $0.00 balance invariants.
+              Claude AI handles 100% of schema mapping using SKILL.md (schema-only metadata). Python handles mapping validation, transformation, Spend Category lookup, $0.00 balance checks, and v45.1 workbook execution.
             </div>
           </div>
 

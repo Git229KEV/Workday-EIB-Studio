@@ -470,7 +470,19 @@ def test_t08_arbitrary_paths_rejected_through_bridge(isolated_appdata, tmp_path)
     assert api.open_in_excel(str(arbitrary_csv))["success"] is False
 
 
-def test_t09_path_traversal_output_names_rejected_and_containment_enforced(isolated_appdata, tmp_path):
+def test_t09_path_traversal_output_names_rejected_and_containment_enforced(isolated_appdata, tmp_path, monkeypatch):
+    fake_kr = InMemoryKeyring()
+    monkeypatch.setattr(claude_agent, "keyring", fake_kr)
+    monkeypatch.setattr(claude_agent, "_get_legacy_config_candidates", lambda: [])
+    agent = claude_agent.ClaudeAgent()
+    agent.set_config(api_key="sk-ant-t09-containment-test", ai_consent_acknowledged=True, ai_enabled=True)
+    plan_payload = {
+        k: _make_standard_claude_plan()[k]
+        for k in ("reasoning_summary", "core_mappings", "auto_discovered_mappings", "special_rules")
+    }
+    monkeypatch.setattr(agent, "_call_anthropic_api", lambda *a, **k: (json.dumps(plan_payload), {}))
+    monkeypatch.setattr(claude_agent, "_agent_instance", agent)
+
     api = desktop_app.DesktopApi()
     approved_out = tmp_path / "approved_out"
     dir_id = api._registry.register_output_dir(str(approved_out))
@@ -699,6 +711,41 @@ def test_t13_invalid_target_column_and_critical_field_remap_rejected(isolated_ap
     assert valid_res["review_required_mappings"][0]["provenance"] == "review_required"
 
 
+def _make_standard_claude_plan():
+    """Returns a validated Claude AI mapping plan matching _make_valid_csv_bytes() columns."""
+    return {
+        "success": True,
+        "used_ai": True,
+        "model": "claude-sonnet-5-5",
+        "reasoning_summary": "Mapped standard Workday accounting journal schema via SKILL.md.",
+        "core_mappings": {
+            "header_key": "HeaderKey",
+            "journal_key": "AccountingJournalID",
+            "company": "CompanyReferenceID",
+            "currency": "Currency",
+            "ledger_type": "LedgerType",
+            "accounting_date": "AccountingDate",
+            "journal_source": "JournalSource",
+            "line_key": "ROW_ID",
+            "line_order": "LineOrder",
+            "line_company": "LineCompanyReferenceID",
+            "ledger_account": "LedgerAccountReferenceID",
+            "account_set": "LedgerAccountReferenceID_ParentID",
+            "debit": "DebitAmount",
+            "credit": "CreditAmount",
+            "line_currency": "LineCurrency",
+            "memo": "LineMemo",
+            "cost_center": "Worktag_Cost_Center_Reference_ID",
+        },
+        "auto_discovered_mappings": [],
+        "special_rules": {
+            "strip_intercompany_underscores": True,
+            "pad_cost_center_3_digits": True,
+            "zero_amounts_as_float": True,
+        },
+    }
+
+
 # ==============================================================================
 # T-14: F-11 — Debit/Credit imbalance fails accounting integrity check
 # ==============================================================================
@@ -711,7 +758,7 @@ def test_t14_debit_credit_imbalance_fails_integrity_check(isolated_appdata, tmp_
         source_file=str(unbalanced_csv),
         excel_template="v45",
         output_file=str(out_xlsx),
-        use_claude=False,
+        claude_plan=_make_standard_claude_plan(),
     )
     assert res["success"] is False
     assert res["integrity_passed"] is False
@@ -765,11 +812,16 @@ def test_formula_injection_neutralized_while_preserving_numbers(isolated_appdata
     assert security_utils.neutralize_formula_cell(-125.50) == -125.50
     assert security_utils.neutralize_formula_cell("-125.50") == "-125.50"
 
-    # End-to-end check in generated Workday EIB workbook
+    # End-to-end check in generated Workday EIB workbook (Claude mapping -> Python validation/transformation/execution)
     csv_path = tmp_path / "formula_memo.csv"
     csv_path.write_bytes(_make_valid_csv_bytes(balanced=True, memo="=1+1"))
     out_path = tmp_path / "safe_out.xlsx"
-    res = run_agent.process_journal(str(csv_path), "v45", output_file=str(out_path), use_claude=False)
+    res = run_agent.process_journal(
+        str(csv_path),
+        "v45",
+        output_file=str(out_path),
+        claude_plan=_make_standard_claude_plan(),
+    )
     assert res["success"] is True
 
     wb = openpyxl.load_workbook(str(out_path), data_only=False)
@@ -850,14 +902,19 @@ def test_claude_primary_handles_entire_mapping_on_novel_erp_schema(isolated_appd
     wb.close()
 
 
-def test_local_engine_automatic_fallback_when_claude_fails_or_swaps_debit_credit(isolated_appdata, tmp_path, monkeypatch):
-    """Proves Local Rule Engine automatically takes over when Claude fails or tries to swap debit/credit."""
+def test_claude_only_mapping_no_local_aliases_and_fails_closed_on_error_or_swap(isolated_appdata, tmp_path, monkeypatch):
+    """Proves run_agent has zero hardcoded mapping aliases/rules and fails closed when Claude fails or swaps debit/credit."""
+    # Architecture invariant: run_agent must NOT hold hardcoded mapping alias tables or local heuristic mappers
+    assert not hasattr(run_agent, "_CORE_SOURCE_ALIASES")
+    assert not hasattr(run_agent, "_WORKDAY_FIELD_ALIASES")
+    assert not hasattr(run_agent, "discover_sheet_mappings")
+
     fake_kr = InMemoryKeyring()
     monkeypatch.setattr(claude_agent, "keyring", fake_kr)
     monkeypatch.setattr(claude_agent, "_get_legacy_config_candidates", lambda: [])
 
     agent = claude_agent.ClaudeAgent()
-    agent.set_config(api_key="sk-ant-fallback-test-1234", ai_consent_acknowledged=True, ai_enabled=True)
+    agent.set_config(api_key="sk-ant-failclosed-test-1234", ai_consent_acknowledged=True, ai_enabled=True)
     monkeypatch.setattr(claude_agent, "_agent_instance", agent)
 
     # Anti-swap validation rejects inverted DebitAmount/CreditAmount in core_mappings
@@ -871,22 +928,19 @@ def test_local_engine_automatic_fallback_when_claude_fails_or_swaps_debit_credit
             ["DebitAmount", "CreditAmount"],
         )
 
-    # When Claude API throws a network error, run_agent seamlessly falls back to Local Rule Engine
+    # When Claude API throws a network error, Python validation fails closed (no silent local alias fallback)
     def boom_api(*a, **k):
         raise RuntimeError("Network unreachable")
 
     monkeypatch.setattr(agent, "_call_anthropic_api", boom_api)
 
-    std_csv = tmp_path / "std_fallback.csv"
+    std_csv = tmp_path / "std_failclosed.csv"
     std_csv.write_bytes(_make_valid_csv_bytes(balanced=True))
-    out_xlsx = tmp_path / "fallback_out.xlsx"
+    out_xlsx = tmp_path / "should_not_write.xlsx"
     res = run_agent.process_journal(str(std_csv), "v45", output_file=str(out_xlsx), use_claude=True)
 
-    assert res["success"] is True
-    assert res["mapping_engine"] == "local_fallback"
-    assert res["is_balanced"] is True
-    assert res["total_debit"] == 100.0
-    assert out_xlsx.is_file()
+    assert res["success"] is False
+    assert not out_xlsx.exists()
 
 
 def test_claude_validator_skips_duplicate_core_columns_in_auto_discovered():

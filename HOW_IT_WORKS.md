@@ -1,6 +1,6 @@
 # Workday Accounting Journal EIB Ingest Studio — How It Works
 
-This document describes the end-to-end architecture, **Claude AI primary / Local Rule Engine fallback** mapping pipeline, Microsoft Fabric integration, security controls, and Workday `v45.1` transformation rules for **Workday Accounting Journal EIB Ingest Studio (`v2.1.3`)**.
+This document describes the end-to-end architecture, **Claude AI full-schema mapping (`SKILL.md`) + local Python validation, transformation, and execution**, Microsoft Fabric integration, security controls, and Workday `v45.1` rules for **Workday Accounting Journal EIB Ingest Studio (`v2.2.0`)**.
 
 ---
 
@@ -10,10 +10,13 @@ This document describes the end-to-end architecture, **Claude AI primary / Local
 
 ### Core Design Principles
 1. **Self-Contained Executable**: All runtime assets—the official Workday `v45.1` template (`Import_Accounting_Journal_v45.1.template.xlsx`), master Spend Category lookup (`Spend Categories.xlsx`, 159 accounts), Claude domain skill (`SKILL.md`), and self-hosted UI—are bundled inside `WorkdayEIBStudio.exe`.
-2. **Claude AI Primary + Local Rule Engine Fallback**:
-   - When configured and explicitly opted-in, **Claude AI Agent** analyzes the complete source schema (headers, inferred types, null counts, and synthetic placeholders—never raw values) and maps all 30 core Workday `v45.1` Header, Line, and Worktag fields plus extra Workday columns.
-   - Whenever Claude is unconfigured, offline, disabled by policy, not opted-in, errors, or leaves any field unmapped, the deterministic **Local Rule Engine** takes over automatically with zero interruption.
-3. **Deterministic Financial Invariants**: Regardless of whether Claude AI or the Local Rule Engine produced the column plan, local Python code independently enforces Debit/Credit anti-swap checks, exact `$0.00` balance validation, `NULL` memo blanking, 3-digit Cost Center formatting, Spend Category lookup, underscore stripping for Intercompany Affiliates, and spreadsheet formula neutralization.
+2. **Claude AI Handles 100% of Schema Mapping (`SKILL.md`)**:
+   - All source-to-Workday column aliases and ERP semantic mapping rules live exclusively inside `skills/workday-eib-mapper/SKILL.md`.
+   - **Claude AI Agent** analyzes the source schema (column names, inferred types, null counts, and synthetic placeholders—never raw values) and produces the complete JSON mapping plan for all 30 core Workday `v45.1` Header, Line, and Worktag fields plus extra Workday Row 5 columns.
+   - `run_agent.py` contains **zero** hardcoded column alias tables or local heuristic mapping rules.
+3. **Python Handles Mapping Validation, Transformation & Execution Locally**:
+   - All actual data stays 100% local on your machine.
+   - Local Python code validates Claude's mapping plan (schema check, template header check, anti-swap Debit/Credit guards, confidence gating), transforms every cell locally (Spend Category lookup, 5-digit accounts, 3-digit Cost Centers, blank `NULL` memos, underscore stripping, formula neutralization), verifies exact `$0.00` balance, and writes the official `v45.1` Excel workbook.
 
 ---
 
@@ -44,18 +47,16 @@ This document describes the end-to-end architecture, **Claude AI primary / Local
                                        |
                                        v
 +-----------------------------------------------------------------------------+
-|  3. SCHEMA MAPPING ENGINE (run_agent.py + claude_agent.py)                  |
+|  3. CLAUDE AI MAPPING & PYTHON VALIDATION (claude_agent.py + run_agent.py)  |
 |     - Reads source via lightweight _PandasLite (openpyxl + csv.DictReader)  |
-|     - Primary: Claude AI Agent (if opted-in, key present, policy allowed)   |
+|     - Claude AI Agent (100% of column mapping via SKILL.md):                |
 |       • Sends ONLY schema metadata (column names, types, null counts)       |
-|       • Maps all core Header/Line/Worktag fields + extra Row 5 columns      |
-|       • Validated by validate_ai_mapping_response():                        |
-|         - Rejects unknown columns & malformed JSON                          |
-|         - Blocks Debit/Credit swap or duplicate assignment                  |
-|         - Withholds mappings with confidence < 0.85 for human review        |
-|     - Fallback: Local Rule Engine                                           |
-|       • Automatically fills any field left unmapped by Claude, OR handles   |
-|         the entire mapping when Claude is unavailable/disabled              |
+|       • Maps all 30 core Header/Line/Worktag fields + extra Row 5 columns   |
+|     - Python Mapping Validator (validate_ai_mapping_response):              |
+|       • Rejects unknown columns, invalid template headers & malformed JSON  |
+|       • Blocks Debit/Credit swap or duplicate assignment (fail-closed)      |
+|       • Withholds extra mappings with confidence < 0.85 for human review    |
+|       • Zero hardcoded column aliases or local heuristic rules in Python    |
 +--------------------------------------+--------------------------------------+
                                        |
                                        v
@@ -83,23 +84,18 @@ This document describes the end-to-end architecture, **Claude AI primary / Local
 
 ---
 
-## 3. Claude AI Primary Mapping & Automatic Fallback
+## 3. Claude AI Schema Mapping (`SKILL.md`) & Python Validation/Execution
 
-### How Claude AI Maps Your Schema
-1. **Domain Skill Loading**: `ClaudeAgent` loads accounting rules from `skills/workday-eib-mapper/SKILL.md`.
-2. **Privacy-Safe Payload Construction (`build_privacy_safe_ai_payload`)**:
-   - Extracts only source column names, inferred data types (`integer`, `decimal`, `date`, `string`, `empty`), null counts, and synthetic placeholders (e.g., `<DECIMAL>`, `<DATE>`, `<TEXT>`).
-   - **Never transmits** real monetary amounts, account numbers, journal memos, emails, or customer/vendor names to Anthropic.
-3. **Full-Schema Mapping (`ALLOWED_AI_CORE_KEYS`)**:
-   - Claude maps up to **30 core Workday `v45.1` fields** across Header, Line, and Worktag sections (mapped internally via `CLAUDE_TO_INTERNAL_CORE_KEY`) plus any extra matching Workday Row 5 columns in `auto_discovered_mappings`.
-   - This allows completely custom ERP exports (e.g., `BatchRef`, `EntityOrg`, `GL_Code`, `Dr_Val`, `Cr_Val`, `DeptNum`, `PartnerCo`) to map cleanly into Workday `v45.1` without manual renaming.
-4. **Independent Local Safety Validation (`validate_ai_mapping_response`)**:
-   - Strict schema validation rejects unexpected keys or invalid column names.
-   - Anti-swap guards reject any AI proposal that maps an explicit debit source column to `credit` or an explicit credit source column to `debit`, assigns the same source column to both debit and credit, or diverts debit/credit columns to non-amount fields.
-   - Extra auto-discovered columns below `0.85` confidence are withheld as `review_required` rather than silently written.
-5. **Seamless Local Fallback**:
-   - Per-field fallback: If Claude maps 10 of 12 fields and leaves 2 as `null`, the Local Rule Engine resolves those remaining fields via `_CORE_SOURCE_ALIASES`.
-   - Full fallback: If Claude is not enabled, has no API key, is disabled by enterprise policy (`WORKDAY_EIB_DISABLE_EXTERNAL_AI=1`), or encounters an API/network/validation error, the Local Rule Engine executes the full mapping offline and logs the fallback reason in the Activity Console.
+### Division of Responsibilities
+1. **Mapping — Claude AI Agent (`skills/workday-eib-mapper/SKILL.md` + `claude_agent.py`)**:
+   - Loads the complete semantic taxonomy from `skills/workday-eib-mapper/SKILL.md`.
+   - Builds a **schema-only metadata payload** (`build_privacy_safe_ai_payload`): sends only source column names, inferred types, null counts, synthetic placeholders, and Workday `v45.1` Row 5 target headers. **Never transmits** real monetary amounts, account numbers, memos, or identifiers.
+   - Returns the complete JSON mapping plan covering up to **30 core Workday `v45.1` fields** (`core_mappings`) plus optional Row 5 template columns (`auto_discovered_mappings`).
+2. **Mapping Validation — Local Python (`claude_agent.py` + `run_agent.py`)**:
+   - `validate_ai_mapping_response()` and `_validate_claude_plan_for_template()` verify every column exists in the uploaded file and target template, reject malformed JSON or Debit/Credit inversions, and withhold extra columns with confidence `< 0.85`.
+   - If Claude AI is unconfigured, disabled by policy, offline, or fails validation, Python fails closed cleanly without falling back to hidden local alias tables.
+3. **Transformation & Execution — Local Python (`run_agent.py`)**:
+   - Reads the source file locally, applies all deterministic accounting cleaners (`clean_ledger_account`, `clean_cost_center`, `clean_intercompany_affiliate`, `clean_memo`, `clean_amount`, `parse_date`, `load_spend_category_map`, `neutralize_formula_cell`), populates Sheet 1 & Sheet 2 from Row 6+, verifies `$0.00` Debit/Credit variance, and saves the `.xlsx` workbook locally.
 
 ### Supported Claude Models
 | Model ID | Description |

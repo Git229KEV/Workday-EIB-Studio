@@ -465,31 +465,16 @@ class DesktopApi:
     # SCHEMA INSPECTION & EIB PROCESSING (F-06, F-07, F-11)
     # ------------------------------------------------------------------
     def inspect_source_file(self, file_id, target_template="v45"):
-        """Inspects a registered source file by opaque file_id (rejects arbitrary paths)."""
+        """Inspects a registered source file by opaque file_id (fast local metadata only; Claude handles mapping on ingest)."""
         try:
             self._assert_trusted_origin()
-            tpl_id = _validate_template_id(target_template)
+            _validate_template_id(target_template)
             entry = self._registry.resolve_source(file_id, revalidate=True)
             resolved = entry["path"]
 
             df = load_source_dataframe(resolved)
-            seen_keys = []
-            for _, row in df.iterrows():
-                key = (
-                    row.get("HeaderKey")
-                    if "HeaderKey" in row and pd.notna(row.get("HeaderKey"))
-                    else (row.get("JournalKey") or row.get("AccountingJournalID"))
-                )
-                if key not in seen_keys:
-                    seen_keys.append(key)
+            source_cols = list(df.columns) if hasattr(df, "columns") and df.columns else []
             ext = entry["ext"].upper().lstrip(".") or "XLSX"
-
-            schema = {}
-            try:
-                tpl_path = resolve_target_file(tpl_id)
-                schema = run_agent_analyze_schema(resolved, tpl_path, use_claude=False)
-            except Exception:
-                schema = {}
 
             return {
                 "success": True,
@@ -497,12 +482,12 @@ class DesktopApi:
                 "filename": entry["display_name"],
                 "size": os.path.getsize(resolved),
                 "total_rows": len(df),
-                "total_journals": max(len(seen_keys), 1) if len(df) > 0 else 0,
+                "total_journals": 1 if len(df) > 0 else 0,
                 "format": ext,
-                "source_columns": schema.get("source_columns", []),
-                "intercompany_source_col": schema.get("intercompany_source_col"),
-                "auto_discovered_mappings": schema.get("auto_discovered_mappings", []),
-                "unmapped_populated_columns": schema.get("unmapped_populated_columns", []),
+                "source_columns": source_cols,
+                "intercompany_source_col": None,
+                "auto_discovered_mappings": [],
+                "unmapped_populated_columns": [],
             }
         except Exception as e:
             return safe_error("inspect_source_file", e, "Unable to inspect source file.")
@@ -533,8 +518,8 @@ class DesktopApi:
     ):
         """
         Executes Workday EIB ingestion for a registered source file_id into a registered output_dir_id.
-        Claude AI Agent handles the full mapping when configured & opted-in; Local Rule Engine serves
-        as automatic fallback whenever Claude is unavailable, offline, not opted-in, or disabled by policy.
+        Claude AI Agent (guided by skills/workday-eib-mapper/SKILL.md) handles 100% of schema mapping;
+        Python handles mapping validation, data transformation, balance verification, and workbook execution.
         """
         try:
             self._assert_trusted_origin()
@@ -551,22 +536,20 @@ class DesktopApi:
             if not is_within_root(out_path, approved_dir):
                 raise UserValidationError("Output path escaped the approved destination directory.")
 
-            # Primary: Claude AI Agent (when opted-in & permitted by policy); Fallback: Local Rule Engine
-            effective_use_claude = False
-            fallback_reason = None
-            if bool(use_claude):
-                if is_external_ai_disabled_by_policy():
-                    fallback_reason = "External AI disabled by organization policy; fell back to Local Rule Engine."
-                else:
-                    agent = get_claude_agent()
-                    if agent.is_opted_in():
-                        effective_use_claude = True
-                    elif not agent.is_available():
-                        fallback_reason = "Anthropic API key not configured; fell back to Local Rule Engine."
-                    else:
-                        fallback_reason = "Claude AI opt-in consent not enabled; fell back to Local Rule Engine."
-            else:
-                fallback_reason = "Local Rule Engine (Fallback Mode) selected."
+            # Claude AI Agent handles 100% of schema mapping (zero local alias fallback)
+            if is_external_ai_disabled_by_policy():
+                raise UserValidationError(
+                    "External AI mapping is disabled by organization policy. Claude AI Agent is required for schema mapping."
+                )
+            agent = get_claude_agent()
+            if not agent.is_available():
+                raise UserValidationError(
+                    "Anthropic API key is not configured. Open Engine Settings to configure Claude AI Agent."
+                )
+            if not agent.is_opted_in():
+                raise UserValidationError(
+                    "Claude AI Agent is not enabled. Open Engine Settings, acknowledge schema-only privacy, and click Save & Apply."
+                )
 
             target_path = resolve_target_file(tpl_id)
             res = run_agent_process(
@@ -574,13 +557,13 @@ class DesktopApi:
                 excel_template=target_path,
                 output_file=out_path,
                 output_dir=approved_dir,
-                use_claude=effective_use_claude,
+                use_claude=True,
             )
 
             if not res.get("success"):
                 return {
                     "success": False,
-                    "error": res.get("error") or "Accounting integrity validation failed.",
+                    "error": res.get("error") or "Mapping or accounting integrity validation failed.",
                     "integrity_passed": False,
                     "integrity_errors": res.get("integrity_errors", []),
                     "summary": {
@@ -597,9 +580,9 @@ class DesktopApi:
             # Strip internal filesystem paths before returning summary to frontend
             safe_summary = {
                 "template_version": res.get("template_version"),
-                "mapping_engine": res.get("mapping_engine", "local_fallback"),
+                "mapping_engine": "claude_ai",
                 "claude_core_fields_mapped": res.get("claude_core_fields_mapped", 0),
-                "fallback_reason": res.get("fallback_reason") or fallback_reason,
+                "fallback_reason": None,
                 "total_journals": res.get("total_journals", 0),
                 "total_lines_written": res.get("total_lines_written", 0),
                 "total_source_rows": res.get("total_source_rows", 0),

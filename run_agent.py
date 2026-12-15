@@ -3,7 +3,6 @@ import sys
 import csv
 import math
 import re
-import difflib
 import argparse
 import datetime
 import shutil
@@ -518,7 +517,7 @@ def parse_date(val):
     return val_str
 
 # ==============================================================================
-# DYNAMIC SOURCE & TARGET SCHEMA ANALYZER + AUTO-MAPPER
+# PYTHON MAPPING VALIDATOR & EXECUTION BINDING (ALL MAPPING HANDLED BY CLAUDE + SKILL.MD)
 # ==============================================================================
 def _norm_token(name):
     if name is None:
@@ -526,175 +525,22 @@ def _norm_token(name):
     s = str(name).strip().rstrip("*+").strip().lower()
     return re.sub(r"[^a-z0-9]+", "", s)
 
-def _strip_workday_token(name):
-    if name is None:
-        return ""
-    s = str(name).strip().rstrip("*+").strip().lower()
-    for pfx in ("worktag_", "optionalbalancingworktags_", "optional_balancing_worktags_", "line_", "journal_", "header_"):
-        if s.startswith(pfx):
-            s = s[len(pfx):]
-    for sfx in ("_reference_id", "_ref_id", "_id", "_code", "_ref"):
-        if s.endswith(sfx):
-            s = s[:-len(sfx)]
-    return re.sub(r"[^a-z0-9]+", "", s)
-
-def _tokenize_words(name):
-    if name is None:
-        return set()
-    s = str(name).strip().rstrip("*+")
-    s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s)
-    parts = [p.lower() for p in re.split(r"[^a-zA-Z0-9]+", s) if p]
-    drop = {"worktag", "optionalbalancingworktags", "optional", "balancing", "reference", "id", "ref"}
-    filtered = {p for p in parts if p not in drop}
-    return filtered or set(parts)
-
-_WORKDAY_FIELD_ALIASES = {
-    "intercompanyaffiliate": [
-        "Worktag_Intercompany_Affiliate_ID", "IntercompanyAffiliate", "Intercompany Affiliate",
-        "Intercompany_Affiliate_ID", "Intercompany_Affiliate", "Worktag_Intercompany_Affliate_ID",
-        "IntercompanyAffliate", "Intercompany Affliate", "Intercompany_Affliate_ID", "Intercompany_Affliate",
-        "Worktag_Affiliate_ID", "Affiliate", "Affiliate_ID", "AffiliateID",
-        "Affliate Company", "Affliate_Company", "Affiliate Company", "Affiliate_Company", "Affiliate_Company_ID",
-        "Intercompany_Company_ID", "IntercompanyCompany", "Intercompany",
-        "IntercoAffiliate", "Interco Affiliate", "Interco_Affiliate_ID", "Interco_Affiliate",
-        "IC_Affiliate", "ICAffiliate", "TradingPartner", "Trading_Partner", "Trading Partner",
-        "TradingPartnerID", "Intercompany_Partner", "Intercompany Partner"
-    ],
-    "balancingworktagaffiliate": [
-        "Worktag_Business_Unit_ID", "OptionalBalancingWorktags_Business_Unit_ID",
-        "BalancingWorktagAffiliate", "Balancing Worktag Affiliate", "Balancing_Worktag_Affiliate",
-        "BusinessUnit", "Business Unit", "Business_Unit_ID"
-    ],
-    "balancingworktag": [
-        "BalancingWorktag", "Balancing Worktag", "Header_Business_Unit_ID",
-        "OptionalBalancingWorktags_Business_Unit_ID", "Worktag_Business_Unit_ID"
-    ],
-    "costcenter": [
-        "Worktag_Cost_Center_Reference_ID", "CostCenter", "Cost Center",
-        "Cost_Center_Reference_ID", "Cost_Center_ID", "CostCenterID"
-    ],
-    "spendcategory": [
-        "Worktag_Spend_Category_ID", "SpendCategory", "Spend Category", "Spend_Category_ID"
-    ],
-    "revenuecategory": [
-        "Worktag_Revenue_Category_ID", "RevenueCategory", "Revenue Category", "Revenue_Category_ID"
-    ],
-    "customorganization": [
-        "Worktag_Custom_Organization_Reference_ID", "CustomOrganization",
-        "Custom Organization", "Custom_Organization_Reference_ID"
-    ],
-    "region": [
-        "Worktag_Region_Reference_ID", "Region", "Region_Reference_ID", "RegionID"
-    ],
-    "bankaccount": [
-        "Worktag_Bank_Account_ID", "BankAccount", "Bank Account", "Bank_Account_ID"
-    ],
-    "loan": [
-        "Worktag_Loan_ID", "Loan", "Loan_ID"
-    ],
-    "customworktag1": ["Worktag_Custom_Worktag_1_ID", "CustomWorktag1", "Custom Worktag 1"],
-    "customworktag2": ["Worktag_Custom_Worktag_2_ID", "CustomWorktag2", "Custom Worktag 2"],
-    "customworktag3": ["Worktag_Custom_Worktag_3_ID", "CustomWorktag3", "Custom Worktag 3"],
-    "customworktag4": ["Worktag_Custom_Worktag_4_ID", "CustomWorktag4", "Custom Worktag 4"],
-    "customworktag5": ["Worktag_Custom_Worktag_5_ID", "CustomWorktag5", "Custom Worktag 5"],
-    "supplier": ["Worktag_Supplier_ID", "Supplier", "Supplier_ID", "SupplierReferenceID", "Vendor", "VendorID"],
-    "customer": ["Worktag_Customer_ID", "Customer", "Customer_ID", "CustomerReferenceID"],
-    "fund": ["Worktag_Fund_ID", "Fund", "Fund_ID"],
-    "grant": ["Worktag_Grant_ID", "Grant", "Grant_ID"],
-    "program": ["Worktag_Program_ID", "Program", "Program_ID"],
-    "project": ["Worktag_Project_ID", "Project", "Project_ID"],
-    "location": ["Worktag_Location_ID", "Location", "Location_ID"],
-    "taxcode": ["TaxCode", "Tax Code", "Tax_Code_ID"],
-    "taxrate": ["TaxRate", "Tax Rate", "Tax_Rate_ID"],
-    "taxtype": ["TaxType", "Tax Type", "Tax_Type_ID"],
-    "taxapplicability": ["TaxApplicability", "Tax Applicability", "Tax_Applicability_ID"],
-    "documentlink": ["DocumentLink", "Document Link"],
-    "bookcode": ["BookCode", "Book Code", "Book_Code_ID"],
-    "journalnumber": ["JournalNumber", "Journal Number"],
-    "adjustmentjournal": ["AdjustmentJournal", "Adjustment Journal"],
-    "includetaxlines": ["IncludeTaxLines", "Include Tax Lines"],
-    "createreversal": ["CreateReversal", "Create Reversal"],
-    "reversaldate": ["ReversalDate", "Reversal Date"],
-    "controltotalamount": ["ControlTotalAmount", "Control Total Amount"],
-    "currencyratetype": ["CurrencyRateType", "Currency Rate Type", "Currency_Rate_Type_ID"],
-    "currencyrate": ["CurrencyRate", "Currency Rate"],
-    "quantity": ["Quantity", "Qty"],
-    "unitofmeasure": ["UnitOfMeasure", "Unit of Measure", "UOM"],
-    "excludefromspendreport": ["ExcludeFromSpendReport", "Exclude from Spend Report"],
-    "externalbusinessentityname": ["ExternalBusinessEntityName", "External Business Entity Name"],
-    "externalbusinessentityaddress": ["ExternalBusinessEntityAddress", "External Business Entity Address"],
-    "externalbusinessentitytaxid": ["ExternalBusinessEntityTaxID", "External Business Entity Tax ID"],
-    "externalsupplierinvoicesource": ["ExternalSupplierInvoiceSource", "External Supplier Invoice Source", "External_Supplier_Invoice_Source_ID"],
-}
-
-_CORE_SOURCE_ALIASES = {
-    "headerkey": ["HeaderKey", "Header Key", "Header_Key", "SpreadsheetKey", "Spreadsheet Key"],
-    "journalkey": ["AccountingJournalID", "Accounting Journal ID", "JournalKey", "Journal Key", "JournalID", "Journal ID"],
-    "addonly": ["AddOnlyJournal", "Add Only Journal", "Add Only", "AddOnly"],
-    "company": ["CompanyReferenceID", "Company Reference ID", "Company_Reference_ID", "Company", "CompanyCode", "Company Code", "LegalEntity"],
-    "currency": ["Currency", "CurrencyCode", "Currency Code", "Currency_ID"],
-    "ledgertype": ["LedgerType", "Ledger Type", "Ledger_Type_ID"],
-    "bookcode": ["BookCode", "Book Code", "Book_Code_ID"],
-    "accountingdate": ["AccountingDate", "Accounting Date", "PostingDate", "Posting Date", "TransactionDate", "JournalDate"],
-    "journalsource": ["JournalSource", "Journal Source"],
-    "journalentrymemo": ["JournalEntryMemo", "Journal Entry Memo", "HeaderMemo", "Header Memo"],
-    "journalextref": ["JournalExternalReferenceID", "Journal External Reference ID", "HeaderExternalReferenceID"],
-    "journalnumber": ["JournalNumber", "Journal Number"],
-    "row_id": ["ROW_ID", "RowID", "Row ID", "LineKey", "Line Key"],
-    "lineorder": ["LineOrder", "Line Order", "ROW_ID", "RowID"],
-    "linecompany": ["LineCompanyReferenceID", "Line Company Reference ID", "LineCompany", "Line Company", "CompanyReferenceID", "Company"],
-    "ledgeraccount": ["LedgerAccountReferenceID", "Ledger Account Reference ID", "LedgerAccount", "Ledger Account", "GLAccount", "GL Account", "Account", "AccountNumber"],
-    "accountset": ["LedgerAccountReferenceID_ParentID", "AccountSet", "Account Set", "Account_Set_ID"],
-    "debitamount": ["DebitAmount", "Debit Amount", "Debit", "DrAmount", "Dr"],
-    "creditamount": ["CreditAmount", "Credit Amount", "Credit", "CrAmount", "Cr"],
-    "linecurrency": ["LineCurrency", "Line Currency", "Currency", "CurrencyCode"],
-    "linememo": ["LineMemo", "Line Memo", "Memo", "LineDescription", "Description"],
-    "lineextref": ["JournalLineExternalReferenceID", "Journal Line External Reference ID", "LineExternalReferenceID"],
-    "budgetdate": ["BudgetDate", "Budget Date"],
-    "revenuecategory": _WORKDAY_FIELD_ALIASES["revenuecategory"],
-    "spendcategory": _WORKDAY_FIELD_ALIASES["spendcategory"],
-    "costcenter": _WORKDAY_FIELD_ALIASES["costcenter"],
-    "intercompanyaffiliate": _WORKDAY_FIELD_ALIASES["intercompanyaffiliate"],
-    "balancingworktagaffiliate": _WORKDAY_FIELD_ALIASES["balancingworktagaffiliate"],
-    "customorganization": _WORKDAY_FIELD_ALIASES["customorganization"],
-    "customworktag1": _WORKDAY_FIELD_ALIASES["customworktag1"],
-}
 
 def _build_col_lookup(source_columns):
-    """Maps raw, normalized, and stripped source column tokens to exact source column header strings."""
-    exact = {str(c): c for c in source_columns}
-    norm = {}
-    stripped = {}
-    for c in source_columns:
-        nt = _norm_token(c)
-        if nt and nt not in norm:
-            norm[nt] = c
-        st = _strip_workday_token(c)
-        if st and st not in stripped:
-            stripped[st] = c
-    return {"exact": exact, "norm": norm, "stripped": stripped, "claude_overrides": {}}
+    """Stores exact source column headers and validated Claude AI column bindings (no local aliases)."""
+    return {
+        "exact": {str(c): c for c in source_columns},
+        "claude_bindings": {},
+    }
 
-def _resolve_source_column(col_lookup, candidates, core_key=None):
-    # Primary: Claude AI full-schema mapping when active
-    if core_key:
-        override = col_lookup.get("claude_overrides", {}).get(core_key)
-        if override and override in col_lookup["exact"]:
-            return override
-    # Fallback: Local deterministic rule engine aliases
-    for cand in candidates:
-        if cand in col_lookup["exact"]:
-            return col_lookup["exact"][cand]
-    for cand in candidates:
-        nt = _norm_token(cand)
-        if nt in col_lookup["norm"]:
-            return col_lookup["norm"][nt]
-    return None
 
 def _pick_source_val(row, col_lookup, core_key):
-    col_name = _resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES.get(core_key, []), core_key=core_key)
-    if col_name is not None:
-        return row.get(col_name)
+    """Reads a source cell strictly using the column bound by Claude AI's validated mapping plan."""
+    src_col = col_lookup.get("claude_bindings", {}).get(core_key)
+    if src_col is not None:
+        return row.get(src_col)
     return None
+
 
 def _inspect_target_sheet(ws):
     """Reads Row 3 (restrictions), Row 4 (Workday format ID), Row 5 (column header) for every column."""
@@ -712,154 +558,9 @@ def _inspect_target_sheet(ws):
             "format": str(r4).strip() if r4 is not None else "",
             "header": str(r5).strip() if r5 is not None else "",
             "norm": _norm_token(r5),
-            "stripped_r4": _strip_workday_token(r4),
-            "words": _tokenize_words(r5),
         })
     return cols
 
-_IGNORED_TARGET_HEADERS = {"fields", "donotuse", "companieswithoutaccess", "filecontent"}
-_AMBIGUOUS_R4_FORMATS = {"text", "yn", "yyyymmdd", "company", "externalsupplierinvoicesource", "accountset", "ledgeraccount", "currency", "currencyratetype"}
-_SKIP_SOURCE_SUFFIXES = ("referenceidtype", "parentidtype", "idtype")
-
-def discover_sheet_mappings(source_columns, ws, handled_target_cols, handled_source_cols, is_header_sheet=False):
-    """
-    Analyzes both source columns and target template columns (Row 5 header + Row 4 format)
-    and automatically discovers mappings for any new or previously unmapped source/target columns.
-    """
-    target_cols = _inspect_target_sheet(ws)
-    col_lookup = _build_col_lookup(source_columns)
-
-    # Track Row 4 format frequencies so only unambiguous Row 4 IDs participate in format matching
-    r4_counts = {}
-    for tc in target_cols:
-        sr4 = tc["stripped_r4"]
-        if sr4:
-            r4_counts[sr4] = r4_counts.get(sr4, 0) + 1
-
-    # On Header sheet, avoid accidentally matching line-level columns into header slots
-    header_disallowed_sources = {
-        "row_id", "rowid", "lineorder", "debitamount", "creditamount", "linememo",
-        "linecurrency", "ledgeraccountreferenceid", "ledgeraccountreferenceidparentid",
-        "budgetdate", "linecompanyreferenceid"
-    }
-
-    discovered = []
-    claimed_targets = set(handled_target_cols)
-    claimed_sources = set(handled_source_cols)
-
-    # Skip alternate ledger block unless source explicitly mentions 'alternate'
-    has_alternate_source = any("alternate" in str(s).lower() for s in source_columns)
-
-    for tc in target_cols:
-        c_idx = tc["col_idx"]
-        t_norm = tc["norm"]
-        if c_idx in claimed_targets or not t_norm or t_norm in _IGNORED_TARGET_HEADERS:
-            continue
-        if not has_alternate_source and t_norm.startswith("alternateledger"):
-            continue
-        # Skip trailing duplicate Workday Tax/Attachment Row ID & Line Order columns after primary block
-        if t_norm in ("rowid", "lineorder") and c_idx > 40:
-            continue
-
-        matched_src = None
-        match_method = None
-
-        # 1. Alias dictionary lookup (exact Workday field variants)
-        alias_cands = _WORKDAY_FIELD_ALIASES.get(t_norm, [])
-        if alias_cands:
-            cand_src = _resolve_source_column(col_lookup, alias_cands)
-            if cand_src and cand_src not in claimed_sources:
-                if not (is_header_sheet and _norm_token(cand_src) in header_disallowed_sources):
-                    matched_src = cand_src
-                    match_method = "alias"
-
-        # 2. Direct normalized / stripped Worktag match against Row 5 header
-        if not matched_src:
-            for src in source_columns:
-                if src in claimed_sources:
-                    continue
-                s_low = str(src).strip().lower()
-                if any(s_low.endswith(sfx) for sfx in _SKIP_SOURCE_SUFFIXES):
-                    continue
-                s_norm = _norm_token(src)
-                if is_header_sheet and (s_norm in header_disallowed_sources or s_low.startswith("worktag_")):
-                    continue
-                s_strip = _strip_workday_token(src)
-                if s_norm == t_norm or (s_strip and s_strip == t_norm):
-                    matched_src = src
-                    match_method = "header_norm"
-                    break
-
-        # 3. Unique Row 4 Format ID match (e.g. Region_Reference_ID <-> Worktag_Region_Reference_ID)
-        sr4 = tc["stripped_r4"]
-        if not matched_src and sr4 and sr4 not in _AMBIGUOUS_R4_FORMATS and r4_counts.get(sr4, 0) == 1:
-            for src in source_columns:
-                if src in claimed_sources:
-                    continue
-                s_low = str(src).strip().lower()
-                if any(s_low.endswith(sfx) for sfx in _SKIP_SOURCE_SUFFIXES):
-                    continue
-                if is_header_sheet and s_low.startswith("worktag_"):
-                    continue
-                if _strip_workday_token(src) == sr4:
-                    matched_src = src
-                    match_method = "format_r4"
-                    break
-
-        # 4. Unambiguous multi-word token overlap for custom user columns
-        if not matched_src and len(tc["words"]) >= 2:
-            for src in source_columns:
-                if src in claimed_sources:
-                    continue
-                s_low = str(src).strip().lower()
-                if any(s_low.endswith(sfx) for sfx in _SKIP_SOURCE_SUFFIXES):
-                    continue
-                if is_header_sheet and (_norm_token(src) in header_disallowed_sources or s_low.startswith("worktag_")):
-                    continue
-                s_words = _tokenize_words(src)
-                if len(s_words) >= 2 and (s_words == tc["words"]):
-                    matched_src = src
-                    match_method = "token_set"
-                    break
-
-        # 5. High-confidence fuzzy match (>= 0.88) for near-identical names / minor typos (e.g. Affliate <-> Affiliate)
-        if not matched_src and len(t_norm) >= 6:
-            best_ratio = 0.0
-            best_src = None
-            for src in source_columns:
-                if src in claimed_sources:
-                    continue
-                s_low = str(src).strip().lower()
-                if any(s_low.endswith(sfx) for sfx in _SKIP_SOURCE_SUFFIXES):
-                    continue
-                if is_header_sheet and (_norm_token(src) in header_disallowed_sources or s_low.startswith("worktag_")):
-                    continue
-                s_strip = _strip_workday_token(src)
-                if len(s_strip) < 6:
-                    continue
-                ratio = difflib.SequenceMatcher(None, s_strip, t_norm).ratio()
-                if ratio >= 0.88 and ratio > best_ratio:
-                    best_ratio = ratio
-                    best_src = src
-            if best_src:
-                matched_src = best_src
-                match_method = "fuzzy"
-
-        if matched_src:
-            claimed_targets.add(c_idx)
-            claimed_sources.add(matched_src)
-            discovered.append({
-                "source_col": matched_src,
-                "target_sheet": ws.title,
-                "target_col_idx": c_idx,
-                "target_col_letter": tc["col_letter"],
-                "target_header": tc["header"],
-                "target_format": tc["format"],
-                "match_method": match_method,
-                "provenance": "local_rule",
-            })
-
-    return discovered
 
 def _coerce_auto_val(val, target_format):
     fmt = (target_format or "").lower()
@@ -871,20 +572,14 @@ def _coerce_auto_val(val, target_format):
         return clean_amount(val)
     return clean_val(val)
 
-def _resolve_handled_src(col_lookup, keys):
-    return {
-        c for k in keys
-        for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k], core_key=k)] if c
-    }
-
 
 def _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan):
     """
-    Applies Claude AI Agent's complete validated core_mappings as primary column bindings.
-    Any field not mapped by Claude automatically falls back to local deterministic aliases.
+    Binds Claude AI Agent's validated core_mappings directly into col_lookup['claude_bindings'].
+    No hardcoded local alias tables are consulted.
     Returns count of core fields bound by Claude.
     """
-    overrides = col_lookup.setdefault("claude_overrides", {})
+    bindings = col_lookup.setdefault("claude_bindings", {})
     if not safe_claude_plan or not isinstance(safe_claude_plan, dict):
         return 0
     core = safe_claude_plan.get("core_mappings") or {}
@@ -895,38 +590,45 @@ def _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan):
         internal_key = CLAUDE_TO_INTERNAL_CORE_KEY.get(ai_key)
         if not internal_key:
             continue
-        overrides[internal_key] = src_col
+        bindings[internal_key] = src_col
         bound += 1
-        # Keep line-level companions synchronized if Claude mapped only the primary key
-        if internal_key == "company" and "linecompany" not in overrides and "line_company" not in core:
-            overrides["linecompany"] = src_col
-        if internal_key == "currency" and "linecurrency" not in overrides and "line_currency" not in core:
-            overrides["linecurrency"] = src_col
+        # Keep line-level company/currency synchronized if Claude mapped only the primary key
+        if internal_key == "company" and "linecompany" not in bindings and not core.get("line_company"):
+            bindings["linecompany"] = src_col
+        if internal_key == "currency" and "linecurrency" not in bindings and not core.get("line_currency"):
+            bindings["linecurrency"] = src_col
     return bound
 
+
 def _validate_claude_plan_for_template(claude_plan, source_cols, template_schema):
-    """Validates any AI mapping plan strictly against source columns, template schema, and allowlists (F-11)."""
+    """
+    Python mapping validation gate (F-11):
+    Validates Claude's JSON mapping plan against exact source columns, Workday v45.1 template headers,
+    anti-swap Debit/Credit guards, and confidence thresholds.
+    """
     if not claude_plan or not isinstance(claude_plan, dict):
-        return None
+        raise UserValidationError("Claude AI Agent did not return a mapping plan.")
     if claude_plan.get("success") is False:
-        return None
+        raise UserValidationError(claude_plan.get("error") or "Claude AI Agent mapping failed.")
     candidate = {
         "reasoning_summary": claude_plan.get("reasoning_summary", ""),
         "core_mappings": claude_plan.get("core_mappings", {}),
         "auto_discovered_mappings": claude_plan.get("auto_discovered_mappings", []),
         "special_rules": claude_plan.get("special_rules", {}),
     }
-    try:
-        validated = validate_ai_mapping_response(candidate, source_cols, template_schema)
-        validated["model"] = claude_plan.get("model", "Claude AI")
-        return validated
-    except Exception as exc:
-        _run_logger.warning("event=ai_plan_rejected_in_mapper detail=%s", type(exc).__name__)
-        return None
+    validated = validate_ai_mapping_response(candidate, source_cols, template_schema)
+    validated["model"] = claude_plan.get("model", "Claude AI")
+    if not validated.get("core_mappings"):
+        raise UserValidationError("Claude AI Agent returned an empty core_mappings plan.")
+    return validated
 
 
-def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan=None):
-    """Builds shared dynamic mapping plan for two-sheet v45.1 workbooks with F-11 strict AI validation."""
+def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan):
+    """
+    Validates Claude AI's full-schema mapping plan against the Workday v45.1 two-sheet template
+    and returns validated target column locations and extra column bindings.
+    Zero local mapping aliases or heuristics are executed here.
+    """
     all_hdr_tcs = _inspect_target_sheet(ws_hdr)
     all_line_tcs = _inspect_target_sheet(ws_line)
     tpl_schema = {
@@ -935,101 +637,124 @@ def _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_pl
         "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in all_line_tcs],
     }
     safe_claude_plan = _validate_claude_plan_for_template(claude_plan, source_cols, tpl_schema)
+    _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan)
 
-    # Primary: apply Claude AI's complete validated core_mappings (local rules serve as fallback)
-    if safe_claude_plan:
-        _apply_claude_core_mappings(col_lookup, source_cols, safe_claude_plan)
+    hdr_by_norm = {_norm_token(tc["header"]): tc for tc in all_hdr_tcs}
+    line_by_norm = {_norm_token(tc["header"]): tc for tc in all_line_tcs}
 
-    line_hdr_cols = {
-        str(ws_line.cell(row=5, column=c).value).strip().rstrip("*+"): c
-        for c in range(1, ws_line.max_column + 1)
-        if ws_line.cell(row=5, column=c).value is not None
-    }
-    col_intercompany = line_hdr_cols.get("Intercompany Affiliate")
-    col_balancing_affiliate = line_hdr_cols.get("Balancing Worktag Affiliate", 31)
+    col_intercompany = line_by_norm["intercompanyaffiliate"]["col_idx"] if "intercompanyaffiliate" in line_by_norm else None
+    col_balancing_affiliate = line_by_norm["balancingworktagaffiliate"]["col_idx"] if "balancingworktagaffiliate" in line_by_norm else 31
 
     handled_hdr_tgt = {2, 3, 5, 6, 12, 13, 14, 16, 17, 21, 22, 23, 33}
-    handled_hdr_src = _resolve_handled_src(col_lookup, (
-        "headerkey", "addonly", "journalkey", "company", "currency", "ledgertype",
-        "accountingdate", "journalsource", "journalentrymemo", "journalextref"
-    ))
-    hdr_auto = discover_sheet_mappings(source_cols, ws_hdr, handled_hdr_tgt, handled_hdr_src, is_header_sheet=True)
-
     handled_line_tgt = {2, 3, 4, 5, 6, 7, 10, 11, 12, 20, 21, 22, 23, 25, 27}
     if col_intercompany:
         handled_line_tgt.add(col_intercompany)
     if col_balancing_affiliate:
         handled_line_tgt.add(col_balancing_affiliate)
-    handled_line_src = _resolve_handled_src(col_lookup, (
-        "headerkey", "row_id", "lineorder", "linecompany", "ledgeraccount", "accountset",
-        "debitamount", "creditamount", "linecurrency", "linememo", "lineextref",
-        "budgetdate", "revenuecategory", "spendcategory", "costcenter",
-        "intercompanyaffiliate", "balancingworktagaffiliate"
-    ))
-    line_auto = discover_sheet_mappings(source_cols, ws_line, handled_line_tgt, handled_line_src, is_header_sheet=False)
 
-    # Merge ONLY strictly validated, high-confidence, allowlisted Claude auto-discovered mappings
-    if safe_claude_plan:
-        claude_autos = safe_claude_plan.get("auto_discovered_mappings", [])
-        existing_hdr_targets = {m["target_col_idx"] for m in hdr_auto} | handled_hdr_tgt
-        existing_line_targets = {m["target_col_idx"] for m in line_auto} | handled_line_tgt
-        existing_sources = {m["source_col"] for m in (hdr_auto + line_auto)} | handled_line_src | handled_hdr_src
+    hdr_auto = []
+    line_auto = []
+    existing_hdr_targets = set(handled_hdr_tgt)
+    existing_line_targets = set(handled_line_tgt)
+    bindings = col_lookup.get("claude_bindings", {})
 
-        hdr_by_norm = {_norm_token(tc["header"]): tc for tc in all_hdr_tcs}
-        line_by_norm = {_norm_token(tc["header"]): tc for tc in all_line_tcs}
+    # Optional core fields that map cleanly to dynamic Row 5 columns when present in Claude's core_mappings
+    optional_core_targets = (
+        ("journalnumber", SHEET_HEADER, "journalnumber"),
+        ("bookcode", SHEET_HEADER, "bookcode"),
+        ("customorganization", SHEET_LINES, "customorganization"),
+        ("customworktag1", SHEET_LINES, "customworktag1"),
+    )
+    for internal_key, sheet_name, tgt_norm in optional_core_targets:
+        src_col = bindings.get(internal_key)
+        if not src_col:
+            continue
+        if sheet_name == SHEET_HEADER and tgt_norm in hdr_by_norm:
+            tc = hdr_by_norm[tgt_norm]
+            if tc["col_idx"] not in existing_hdr_targets:
+                hdr_auto.append({
+                    "source_col": src_col,
+                    "target_sheet": SHEET_HEADER,
+                    "target_col_idx": tc["col_idx"],
+                    "target_col_letter": tc["col_letter"],
+                    "target_header": tc["header"],
+                    "target_format": tc["format"],
+                    "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                    "provenance": "ai_core",
+                })
+                existing_hdr_targets.add(tc["col_idx"])
+        elif sheet_name == SHEET_LINES and tgt_norm in line_by_norm:
+            tc = line_by_norm[tgt_norm]
+            if tc["col_idx"] not in existing_line_targets:
+                line_auto.append({
+                    "source_col": src_col,
+                    "target_sheet": SHEET_LINES,
+                    "target_col_idx": tc["col_idx"],
+                    "target_col_letter": tc["col_letter"],
+                    "target_header": tc["header"],
+                    "target_format": tc["format"],
+                    "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                    "provenance": "ai_core",
+                })
+                existing_line_targets.add(tc["col_idx"])
 
-        for ca in claude_autos:
-            src_col = ca.get("source_col")
-            if not src_col or src_col not in source_cols or src_col in existing_sources:
-                continue
-            if _norm_token(src_col) in CRITICAL_SOURCE_TOKENS:
-                continue
-            if float(ca.get("confidence", 0.0)) < MIN_AI_AUTO_APPLY_CONFIDENCE:
-                continue
-            tgt_sheet = ca.get("target_sheet", "")
-            tgt_norm = _norm_token(ca.get("target_header"))
-            if tgt_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
-                continue
+    existing_sources = {m["source_col"] for m in (hdr_auto + line_auto)} | set(bindings.values())
 
-            if tgt_sheet == SHEET_HEADER:
-                tc = hdr_by_norm.get(tgt_norm)
-                if tc and tc["col_idx"] not in existing_hdr_targets:
-                    hdr_auto.append({
-                        "source_col": src_col,
-                        "target_sheet": SHEET_HEADER,
-                        "target_col_idx": tc["col_idx"],
-                        "target_col_letter": tc["col_letter"],
-                        "target_header": tc["header"],
-                        "target_format": tc["format"],
-                        "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
-                        "provenance": "ai_suggestion",
-                        "confidence": ca.get("confidence", 0.95),
-                        "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
-                    })
-                    existing_hdr_targets.add(tc["col_idx"])
-                    existing_sources.add(src_col)
-            elif tgt_sheet == SHEET_LINES:
-                tc = line_by_norm.get(tgt_norm)
-                if tc and tc["col_idx"] not in existing_line_targets:
-                    line_auto.append({
-                        "source_col": src_col,
-                        "target_sheet": SHEET_LINES,
-                        "target_col_idx": tc["col_idx"],
-                        "target_col_letter": tc["col_letter"],
-                        "target_header": tc["header"],
-                        "target_format": tc["format"],
-                        "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
-                        "provenance": "ai_suggestion",
-                        "confidence": ca.get("confidence", 0.95),
-                        "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
-                    })
-                    existing_line_targets.add(tc["col_idx"])
-                    existing_sources.add(src_col)
+    for ca in safe_claude_plan.get("auto_discovered_mappings", []):
+        src_col = ca.get("source_col")
+        if not src_col or src_col not in source_cols or src_col in existing_sources:
+            continue
+        if float(ca.get("confidence", 0.0)) < MIN_AI_AUTO_APPLY_CONFIDENCE:
+            continue
+        tgt_sheet = ca.get("target_sheet", "")
+        tgt_norm = _norm_token(ca.get("target_header"))
+        if tgt_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
+            continue
+
+        if tgt_sheet == SHEET_HEADER:
+            tc = hdr_by_norm.get(tgt_norm)
+            if tc and tc["col_idx"] not in existing_hdr_targets:
+                hdr_auto.append({
+                    "source_col": src_col,
+                    "target_sheet": SHEET_HEADER,
+                    "target_col_idx": tc["col_idx"],
+                    "target_col_letter": tc["col_letter"],
+                    "target_header": tc["header"],
+                    "target_format": tc["format"],
+                    "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                    "provenance": "ai_suggestion",
+                    "confidence": ca.get("confidence", 0.95),
+                    "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
+                })
+                existing_hdr_targets.add(tc["col_idx"])
+                existing_sources.add(src_col)
+        elif tgt_sheet == SHEET_LINES:
+            tc = line_by_norm.get(tgt_norm)
+            if tc and tc["col_idx"] not in existing_line_targets:
+                line_auto.append({
+                    "source_col": src_col,
+                    "target_sheet": SHEET_LINES,
+                    "target_col_idx": tc["col_idx"],
+                    "target_col_letter": tc["col_letter"],
+                    "target_header": tc["header"],
+                    "target_format": tc["format"],
+                    "match_method": f"claude_ai ({safe_claude_plan.get('model', 'Claude AI')})",
+                    "provenance": "ai_suggestion",
+                    "confidence": ca.get("confidence", 0.95),
+                    "reasoning": ca.get("reasoning", "Claude AI Agent semantic mapping"),
+                })
+                existing_line_targets.add(tc["col_idx"])
+                existing_sources.add(src_col)
 
     return col_intercompany, col_balancing_affiliate, hdr_auto, line_auto
 
+
 def analyze_schema(source_file, excel_template=None, use_claude=False, claude_api_key=None, claude_model=None):
-    """Inspects both source columns and target v45.1 two-sheet template columns and returns mapping discovery summary."""
+    """
+    Inspects source columns and target v45.1 template structure.
+    When use_claude=True, invokes Claude AI Agent (SKILL.md) to produce and validate the mapping plan.
+    No local mapping aliases or heuristics are used.
+    """
     resolved_src = find_source_file(source_file)
     if not resolved_src or not os.path.exists(resolved_src):
         resolved_src = str(source_file)
@@ -1047,54 +772,41 @@ def analyze_schema(source_file, excel_template=None, use_claude=False, claude_ap
     if SHEET_HEADER not in wb.sheetnames or SHEET_LINES not in wb.sheetnames:
         wb.close()
         raise ValueError(f"Unsupported Workday EIB template '{tpl_path}': expected sheets '{SHEET_HEADER}' and '{SHEET_LINES}'.")
-    col_lookup = _build_col_lookup(source_cols)
-
-    claude_res = None
-    if use_claude:
-        try:
-            agent = get_claude_agent()
-            if claude_api_key or claude_model:
-                agent.set_config(api_key=claude_api_key, model=claude_model)
-            if agent.is_available():
-                sample_rows = _extract_sample_rows(df, 3)
-                tpl_summary = {
-                    "is_two_sheet": True,
-                    "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_HEADER])],
-                    "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(wb[SHEET_LINES])],
-                }
-                claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
-                if claude_res.get("success"):
-                    print(f"[Claude AI Agent] Skill loaded: {agent.skill_source}")
-                    print(f"[Claude AI Agent] Model: {claude_res.get('model')}")
-                    print(f"[Claude AI Agent] Reasoning: {claude_res.get('reasoning_summary')}")
-        except Exception as e:
-            print(f"[Claude AI Agent] Schema analysis fallback: {e}")
-
-    auto_mappings = []
-    target_col_summary = {}
 
     ws_hdr = wb[SHEET_HEADER]
     ws_line = wb[SHEET_LINES]
-    target_col_summary[SHEET_HEADER] = ws_hdr.max_column
-    target_col_summary[SHEET_LINES] = ws_line.max_column
-    _, _, hdr_auto, line_auto = _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res)
-    auto_mappings.extend(hdr_auto)
-    auto_mappings.extend(line_auto)
+    target_col_summary = {
+        SHEET_HEADER: ws_hdr.max_column,
+        SHEET_LINES: ws_line.max_column,
+    }
+    col_lookup = _build_col_lookup(source_cols)
+
+    claude_res = None
+    auto_mappings = []
+    if use_claude:
+        agent = get_claude_agent()
+        if claude_api_key or claude_model:
+            agent.set_config(api_key=claude_api_key, model=claude_model)
+        if agent.is_available():
+            sample_rows = _extract_sample_rows(df, 3)
+            tpl_summary = {
+                "is_two_sheet": True,
+                "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_hdr)],
+                "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_line)],
+            }
+            claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
+            if claude_res.get("success"):
+                _, _, hdr_auto, line_auto = _plan_two_sheet_mappings(source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res)
+                auto_mappings.extend(hdr_auto)
+                auto_mappings.extend(line_auto)
 
     wb.close()
 
-    mapped_src_set = {
-        c for k in _CORE_SOURCE_ALIASES
-        for c in [_resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES[k], core_key=k)] if c
-    }
+    mapped_src_set = set(col_lookup.get("claude_bindings", {}).values())
     mapped_src_set.update(m["source_col"] for m in auto_mappings)
+    unmapped_populated = [c for c in populated_cols if c not in mapped_src_set] if use_claude else []
+    interco_src = col_lookup.get("claude_bindings", {}).get("intercompanyaffiliate")
 
-    unmapped_populated = [
-        c for c in populated_cols
-        if c not in mapped_src_set and not any(str(c).lower().endswith(sfx) for sfx in _SKIP_SOURCE_SUFFIXES) and _norm_token(c) not in ("recordquantity", "accountingjournalreferenceid")
-    ]
-
-    interco_src = _resolve_source_column(col_lookup, _CORE_SOURCE_ALIASES["intercompanyaffiliate"], core_key="intercompanyaffiliate")
     return {
         "source_file": resolved_src,
         "template_file": tpl_path,
@@ -1194,7 +906,7 @@ def _safe_int_or_val(val, fallback):
         return int(s)
     return s or fallback
 
-def process_journal_2026(source_file, excel_template, output_file=None, output_dir=None, use_claude=False, claude_api_key=None, claude_model=None):
+def process_journal_2026(source_file, excel_template, output_file=None, output_dir=None, use_claude=True, claude_api_key=None, claude_model=None, claude_plan=None):
     # Load Spend Category lookup map
     spend_map = load_spend_category_map()
 
@@ -1239,35 +951,65 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
             print(f"Clearing Sheet '{SHEET_LINES}' data rows 6 to {ws_line.max_row}...")
             ws_line.delete_rows(6, ws_line.max_row - 5)
 
-        claude_res = None
-        if use_claude:
-            try:
-                agent = get_claude_agent()
-                if claude_api_key or claude_model:
-                    agent.set_config(api_key=claude_api_key, model=claude_model)
-                if agent.is_available():
-                    sample_rows = _extract_sample_rows(df, 3)
-                    tpl_summary = {
-                        "is_two_sheet": True,
-                        "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_hdr)],
-                        "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_line)],
-                    }
-                    claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
-                    if claude_res.get("success"):
-                        print(f"\n[Claude AI Agent] Domain Skill Active: {agent.skill_source}")
-                        print(f"[Claude AI Agent] Model: {claude_res.get('model')}")
-                        print(f"[Claude AI Agent] Reasoning: {claude_res.get('reasoning_summary')}\n")
-            except Exception as e:
-                print(f"[Claude AI Agent] Ingestion notice: {e}. Falling back to rule engine.")
+        # 1. MAPPING: Delegated 100% to Claude AI Agent (guided by skills/workday-eib-mapper/SKILL.md)
+        claude_res = claude_plan
+        if claude_res is None:
+            if not use_claude:
+                wb.close()
+                return {
+                    "success": False,
+                    "integrity_passed": False,
+                    "integrity_errors": [],
+                    "error": "Claude AI Agent is required for schema mapping (skills/workday-eib-mapper/SKILL.md). Enable Claude AI in Engine Settings.",
+                    "mapping_engine": "claude_ai",
+                    "claude_core_fields_mapped": 0,
+                    "template_version": "v45.1",
+                    "source_file": source_file,
+                    "target_file": None,
+                    "output_file": None,
+                }
+            agent = get_claude_agent()
+            if claude_api_key or claude_model:
+                agent.set_config(api_key=claude_api_key, model=claude_model)
+            sample_rows = _extract_sample_rows(df, 3)
+            tpl_summary = {
+                "is_two_sheet": True,
+                "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_hdr)],
+                "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_line)],
+            }
+            claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
+            if claude_res.get("success"):
+                print(f"\n[Claude AI Agent] Domain Skill Active: {agent.skill_source}")
+                print(f"[Claude AI Agent] Model: {claude_res.get('model')}")
+                print(f"[Claude AI Agent] Reasoning: {claude_res.get('reasoning_summary')}\n")
 
-        # Resolve Header & Line column maps dynamically from Row 5 headers & auto-discover extra columns
-        col_intercompany, col_balancing_affiliate, hdr_auto_mappings, line_auto_mappings = _plan_two_sheet_mappings(
-            source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res
-        )
+        # 2. MAPPING VALIDATION (Python): Validate Claude's plan strictly against source & v45.1 template
+        try:
+            col_intercompany, col_balancing_affiliate, hdr_auto_mappings, line_auto_mappings = _plan_two_sheet_mappings(
+                source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res
+            )
+        except Exception as val_err:
+            wb.close()
+            err_msg = str(val_err)
+            _run_logger.warning("event=claude_mapping_validation_failed detail=%s", type(val_err).__name__)
+            return {
+                "success": False,
+                "integrity_passed": False,
+                "integrity_errors": [err_msg],
+                "error": err_msg,
+                "mapping_engine": "claude_ai",
+                "claude_core_fields_mapped": 0,
+                "template_version": "v45.1",
+                "source_file": source_file,
+                "target_file": None,
+                "output_file": None,
+                "claude_ai": claude_res,
+            }
+
         all_auto_mappings = hdr_auto_mappings + line_auto_mappings
 
         if all_auto_mappings:
-            print(f"Auto-Discovered {len(all_auto_mappings)} Additional Column Mapping(s):")
+            print(f"Claude Mapped {len(all_auto_mappings)} Additional Column(s):")
             for am in all_auto_mappings:
                 print(f"  + [{am['target_sheet']}] '{am['source_col']}' -> Col {am['target_col_letter']} ({am['target_header']}) via {am['match_method']}")
 
@@ -1500,23 +1242,17 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
                     pass
 
     wb.close()
-    print(f"SUCCESS: 2026 file mapped and saved.\n")
+    print(f"SUCCESS: Workday v45.1 file transformed and saved.\n")
 
-    claude_used = bool(claude_res and claude_res.get("used_ai") and claude_res.get("success"))
-    claude_core_count = len(col_lookup.get("claude_overrides", {}))
-    mapping_engine = "claude_ai" if claude_used else "local_fallback"
-    fallback_reason = None if claude_used else (
-        (claude_res or {}).get("error")
-        if use_claude else "Local Rule Engine explicitly selected"
-    )
+    claude_core_count = len(col_lookup.get("claude_bindings", {}))
 
     return {
         "success": True,
         "integrity_passed": True,
         "integrity_errors": [],
-        "mapping_engine": mapping_engine,
+        "mapping_engine": "claude_ai",
         "claude_core_fields_mapped": claude_core_count,
-        "fallback_reason": fallback_reason,
+        "fallback_reason": None,
         "template_version": "v45.1",
         "source_file": source_file,
         "target_file": output_file,
@@ -1535,13 +1271,13 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
     }
 
 # ==============================================================================
-# CODE FOR 2025 MAPPING (UNIFIED WITH 2026 TWO-SHEET V45.1 MAPPING LOGIC)
+# CODE FOR 2025 MAPPING (UNIFIED WITH TWO-SHEET V45.1 EXECUTION ENGINE)
 # ==============================================================================
-def process_journal_2025(source_file, excel_template, output_file=None, output_dir=None, use_claude=False, claude_api_key=None, claude_model=None):
+def process_journal_2025(source_file, excel_template, output_file=None, output_dir=None, use_claude=True, claude_api_key=None, claude_model=None, claude_plan=None):
     """
-    Uses the exact same two-sheet Import Accounting Journal (v45.1) mapping logic as 2026.
+    Uses the exact same Claude-mapped two-sheet Import Accounting Journal (v45.1) execution pipeline.
     """
-    return process_journal_2026(source_file, excel_template, output_file=output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
+    return process_journal_2026(source_file, excel_template, output_file=output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model, claude_plan=claude_plan)
 
 # ==============================================================================
 # MAIN DISPATCHER & BULK PROCESSOR (MAX 12 FILES)
@@ -1556,7 +1292,7 @@ def resolve_template_path(template_name):
             return find_target_file(tpl["filename"])
     return find_target_file(req)
 
-def process_journal(source_file=None, excel_template=None, output_file=None, output_dir=None, use_claude=True, claude_api_key=None, claude_model=None):
+def process_journal(source_file=None, excel_template=None, output_file=None, output_dir=None, use_claude=True, claude_api_key=None, claude_model=None, claude_plan=None):
     if excel_template is None:
         excel_template = find_target_file("Import_Accounting_Journal_v45.1.template.xlsx")
     else:
@@ -1595,8 +1331,8 @@ def process_journal(source_file=None, excel_template=None, output_file=None, out
         )
 
     if "2025" in str(resolved_source):
-        return process_journal_2025(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
-    return process_journal_2026(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model)
+        return process_journal_2025(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model, claude_plan=claude_plan)
+    return process_journal_2026(resolved_source, excel_template, output_file, output_dir=output_dir, use_claude=use_claude, claude_api_key=claude_api_key, claude_model=claude_model, claude_plan=claude_plan)
 
 def process_bulk(source_files, excel_template=None, output_dir=None, output_prefix=None, use_claude=True, claude_api_key=None, claude_model=None):
     """Processes up to 12 source files sequentially into the selected Workday EIB template."""

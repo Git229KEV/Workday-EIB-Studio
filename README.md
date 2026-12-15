@@ -4,10 +4,10 @@
 
 ### Enterprise Desktop Application & AI-First Workday EIB Transformation Engine (`v45.1`)
 
-[![Release](https://img.shields.io/badge/Release-v2.1.3-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.1.3)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe)
+[![Release](https://img.shields.io/badge/Release-v2.2.0-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.2.0)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe)
 [![Workday EIB](https://img.shields.io/badge/Workday%20EIB-v45.1%20Two--Sheet-f59e0b?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
-[![Engine](https://img.shields.io/badge/Engine-Claude%20AI%20Primary%20%2B%20Local%20Fallback-8b5cf6?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
+[![Engine](https://img.shields.io/badge/Architecture-Claude%20Mapping%20%2B%20Python%20Execution-8b5cf6?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Balance Verification](https://img.shields.io/badge/Debit%2FCredit%20Variance-%240.00%20(100%25%20Balanced)-10b981?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 
 <p align="center">
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Executable (WorkdayEIBStudio.exe — v2.1.3)</strong></a>
+  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Executable (WorkdayEIBStudio.exe — v2.2.0)</strong></a>
   &nbsp;•&nbsp;
   <a href="./HOW_IT_WORKS.md"><strong>How It Works</strong></a>
   &nbsp;•&nbsp;
@@ -37,12 +37,12 @@
 
 ---
 
-## What's New in `v2.1.3`
+## What's New in `v2.2.0`
 
-- **Live Claude AI Validator Fix**: Fixed `validate_ai_mapping_response()` in `claude_agent.py` so duplicate/companion core columns (such as `AccountingJournalID` alongside `JournalKey`) repeated by Claude in `auto_discovered_mappings` are cleanly skipped instead of rejecting Claude's entire full-schema plan—and made re-validation idempotent with `"provenance"`. Explicit Debit/Credit anti-swap and template-header guards remain strictly enforced.
-
+- **Clean Separation — Claude AI Mapping (`SKILL.md`) + Python Validation, Transformation & Execution**:
+  - **Claude AI Agent (`claude_agent.py` + `skills/workday-eib-mapper/SKILL.md`)** now handles **100% of schema mapping** across all Workday `v45.1` Header, Line, Worktag, and extra Row 5 columns using **schema-only metadata** (no raw rows, amounts, or memos ever leave your PC).
+  - **Zero Hardcoded Aliases in `run_agent.py`**: Removed all legacy `_CORE_SOURCE_ALIASES`, `_WORKDAY_FIELD_ALIASES`, and local heuristic discovery rules from Python. Python is now cleanly dedicated to **mapping validation** (JSON schema, template header checks, Debit/Credit anti-swap guards), **data transformation** (Spend Category lookup, 5-digit accounts, 3-digit Cost Centers, blank `NULL` memos, underscore stripping, formula neutralization), **`$0.00` balance enforcement**, and **`v45.1` Excel execution**.
 - **100% Dedicated `v45.1` Import Accounting Journal Codebase**: Removed all legacy single-sheet Submit Accounting Journal (`v46.0`–`v48.0`) processing logic, schemas, and skill references across the engine, Claude AI agent, and documentation—leaving a clean, focused two-sheet `v45.1` architecture.
-- **Claude AI Agent Primary + Local Rule Engine Fallback**: Claude AI Agent (`claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2`) handles full-schema mapping across all 30 core Workday Header, Line, and Worktag fields plus auto-discovered extra columns—including novel ERP schemas—using **schema-only metadata** (no raw rows, amounts, or memos ever leave the machine). If Claude is unconfigured, offline, disabled by policy, not opted-in, or leaves any field unmapped, the deterministic **Local Rule Engine** seamlessly takes over.
 - **Redesigned Activity Console**: Structured timestamped log entries with color-coded category badges (`CLAUDE`, `FALLBACK`, `FABRIC`, `SOURCE`, `SCHEMA`, `INGEST`, `BALANCE`, `SAVED`, `SECURITY`, `ERROR`), clean run section dividers, 2×2 ingestion summary cards, live event counter, and a one-click **Copy log** button.
 - **Streamlined `v45.1` Two-Sheet Workflow**: Focused single-template experience (`Import Accounting Journal` + `Journal Entry Line Replacement`) with collapsible 3-step left workflow, responsive desktop layout, custom emerald stacked-layers icon, and animated circular-ring launch splash screen.
 - **Microsoft Fabric Direct Query & Windows DPAPI SSO**: Query `OneView-Prod` > `wh_oneview` directly by Company, Fiscal Year, and Period range using **Entra ID Interactive SSO** (tokens encrypted via Windows DPAPI), Integrated Windows SSO, Service Principal, or SQL Auth (secrets stored in Windows Credential Manager).
@@ -54,12 +54,11 @@
 
 ### Option 1: Run the Standalone Desktop App (Recommended)
 
-1. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe) (and optionally verify its checksum with [`WorkdayEIBStudio.exe.sha256`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe.sha256)) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page.
+1. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe) (and optionally verify its checksum with [`WorkdayEIBStudio.exe.sha256`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe.sha256)) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page.
 2. Double-click `WorkdayEIBStudio.exe` to launch the studio.
-3. **(Optional) Enable Claude AI Primary Mapping**:
+3. **Configure Claude AI Agent (Schema Mapping via `SKILL.md`)**:
    - Click the engine button in the top-right titlebar.
-   - Select **Claude AI Agent (Primary)**, enter your Anthropic API key (stored securely in Windows Credential Manager), choose a model, acknowledge the schema-only privacy notice, click **Test Ping**, and click **Save & Apply**.
-   - Without Claude configured, the app runs 100% offline using the **Local Rule Engine (Fallback)**.
+   - Enter your Anthropic API key (stored securely in Windows Credential Manager), choose a model, acknowledge the schema-only privacy notice, click **Test Ping**, and click **Save & Apply**.
 4. **Step 1 — Source Accounting Data**:
    - **Upload Local File**: Click **Browse File…** to queue 1 to 12 `.xlsx` or `.csv` files (up to 20 MiB each).
    - **Query Microsoft Fabric**: Switch to **Query Microsoft Fabric**, configure your `wh_oneview` endpoint & auth mode, select Company / Fiscal Year / Period range, and click **Fetch from Fabric**.
@@ -90,23 +89,18 @@ flowchart TD
         FAB["FabricConnector (pyodbc + MSAL DPAPI Token Cache + Credential Manager)"]
     end
 
-    subgraph MAP["AI-First Mapping & Deterministic Accounting Engine"]
-        AI["Claude AI Agent (Primary · Schema-Only Metadata · Anti-Swap Guards)"]
-        LOC["Local Rule Engine (Automatic Offline Fallback · Alias & Header Matcher)"]
-        SC["Spend Category Lookup (Spend Categories.xlsx — 159 Ledger Rules)"]
-        WR["v45.1 Two-Sheet Writer (Rows 1–5 Preserved · Data Rows 6+)"]
-        CHK["Accounting Invariants ($0.00 Variance · Formula Neutralization · Blank NULLs)"]
+    subgraph MAP["Claude AI Mapping + Local Python Validation, Transformation & Execution"]
+        AI["Claude AI Agent (SKILL.md · 100% Schema Mapping · Schema-Only Metadata)"]
+        VLD["Python Mapping Validator (Schema Check · Template Headers · Anti-Swap Guard)"]
+        TRN["Python Transformer (Spend Categories · 5-Digit GL · 3-Digit CC · Blank NULLs)"]
+        WR["Python Executor (v45.1 Two-Sheet Writer · Rows 1–5 Preserved · $0.00 Balance Gate)"]
     end
 
     S1 --> REG --> VAL --> AI
     S1 --> FAB --> REG
     S2 --> REG
     S3 --> WR
-    AI -->|"Validated Full-Schema Map"| WR
-    AI -.->|"Unconfigured / Offline / Unmapped Field"| LOC
-    LOC --> WR
-    SC --> WR
-    WR --> CHK
+    AI -->|"JSON Mapping Plan"| VLD --> TRN --> WR
 ```
 
 ---
@@ -115,7 +109,7 @@ flowchart TD
 
 | Area | Controls & Capabilities |
 | :--- | :--- |
-| **Titlebar & Engine Settings** | Displays active engine badge (`Claude Sonnet 5.5 (Primary)` or `Local Engine (Fallback)`). Opens the Engine Settings modal to manage Anthropic API keys in Windows Credential Manager, pick Claude models, acknowledge schema-only privacy, and test connectivity. |
+| **Titlebar & Engine Settings** | Displays Claude AI status badge (`Claude Sonnet 5.5 · Ready` or `Configure Claude AI`). Opens the Engine Settings modal to manage Anthropic API keys in Windows Credential Manager, pick Claude models, acknowledge schema-only privacy, and test connectivity. |
 | **Step 1 — Source Data** | Toggle between **Upload local file** (1–12 `.xlsx`/`.csv` files with instant row/journal & schema inspection) and **Query Microsoft Fabric**. |
 | **Step 2 — Destination** | Pick an authorized local save folder and specify a custom `.xlsx` output filename (or optional bulk prefix). |
 | **Step 3 — EIB Template** | Dedicated **v45.1 Import Accounting Journal** two-sheet template card (`Import Accounting Journal` + `Journal Entry Line Replacement`). |
@@ -131,8 +125,8 @@ This repository contains **only the core application source, UI, AI skill, secur
 ```text
 Workday-EIB-Studio/
 ├── desktop_app.py                      # Native Windows desktop host & hardened pywebview IPC bridge
-├── run_agent.py                        # Core EIB ingestion engine, Claude-primary/local-fallback orchestrator & CLI
-├── claude_agent.py                     # Schema-only Claude AI full-schema mapper, safety validator & Keyring store
+├── run_agent.py                        # Local Python validator, transformer, Spend Category lookup & v45.1 executor
+├── claude_agent.py                     # Schema-only Claude AI full-schema mapper (SKILL.md), validator & Keyring store
 ├── fabric_connector.py                 # Microsoft Fabric Warehouse connector (pyodbc + MSAL DPAPI + Keyring)
 ├── security_utils.py                   # Validation, SelectionRegistry, formula neutralization, redaction & logging
 ├── WorkdayEIBStudio.spec               # PyInstaller build specification for standalone WorkdayEIBStudio.exe
@@ -154,7 +148,7 @@ Workday-EIB-Studio/
 │   └── workday-eib-mapper/
 │       └── SKILL.md                    # Workday EIB accounting domain skill loaded by Claude AI Agent
 ├── tests/
-│   └── test_security_hardening.py      # 20 automated security, mapping & fallback tests (CI-ready)
+│   └── test_security_hardening.py      # 21 automated security, Claude-mapping & Python-execution tests (CI-ready)
 └── .github/
     ├── dependabot.yml                  # Automated dependency update checks
     └── workflows/

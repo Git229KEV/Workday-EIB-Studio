@@ -323,7 +323,7 @@
         if (hint) hint.innerText = `Ready to batch-process ${count} files into ${selectedTemplateVersion}.`;
       } else {
         txt.innerText = "Ingest & Generate EIB Spreadsheet";
-        if (hint) hint.innerText = `Ready · ${selectedTemplateVersion} · ${isClaudeAiActive ? "Claude AI Agent (Schema-Only)" : "Local Rule Engine"}`;
+        if (hint) hint.innerText = `Ready · ${selectedTemplateVersion} · ${isClaudeAiActive ? "Claude AI Mapping (SKILL.md) + Python Execution" : "Configure Claude AI in Engine Settings"}`;
       }
     }
     refreshIcons();
@@ -687,7 +687,7 @@
     const policyDisabled = Boolean(claudeAgentStatus && claudeAgentStatus.ai_disabled_by_policy);
     if (policyNotice) policyNotice.classList.toggle("hidden", !policyDisabled);
 
-    selectEngineMode(!policyDisabled && isClaudeAiActive ? "claude" : "local");
+    selectedEngineMode = "claude";
 
     if (modelSelect && claudeAgentStatus && claudeAgentStatus.model) {
       modelSelect.value = claudeAgentStatus.model;
@@ -760,16 +760,16 @@
         icon.style.color = "#A5B4FC";
         icon.innerHTML = `<i data-lucide="bot" class="w-3.5 h-3.5"></i>`;
       }
-      name.innerText = `${shortModel} (Primary)`;
-      dot.style.backgroundColor = "#818CF8";
+      name.innerText = `${shortModel} · Ready`;
+      dot.style.backgroundColor = "var(--success)";
     } else {
       if (icon) {
-        icon.style.backgroundColor = "var(--accent-subtle)";
-        icon.style.color = "var(--success)";
-        icon.innerHTML = `<i data-lucide="cpu" class="w-3.5 h-3.5"></i>`;
+        icon.style.backgroundColor = "rgba(251, 191, 36, 0.14)";
+        icon.style.color = "var(--warning)";
+        icon.innerHTML = `<i data-lucide="bot" class="w-3.5 h-3.5"></i>`;
       }
-      name.innerText = "Local Engine (Fallback)";
-      dot.style.backgroundColor = "var(--success)";
+      name.innerText = "Configure Claude AI";
+      dot.style.backgroundColor = "var(--warning)";
     }
     updateIngestButtonState();
     refreshIcons();
@@ -799,9 +799,9 @@
       );
       if (res && res.migration_notice) logToConsole(`[Security] ${res.migration_notice}`);
       if (isClaudeAiActive) {
-        logToConsole(`[Engine] Claude AI Agent active as primary full-schema mapper (Model: ${res.model} | Local Rule Engine ready as fallback).`);
+        logToConsole(`[Engine] Claude AI Agent ready for full schema mapping (Model: ${res.model} · SKILL.md) | Python handles validation, transformation & execution.`);
       } else {
-        logToConsole("[Engine] Local Rule Engine active in fallback mode (configure & opt-in Claude AI in Engine Settings for AI-primary mapping).");
+        logToConsole("[Engine] Claude AI Agent not configured — open Engine Settings to add your API key & enable schema-only mapping.");
       }
       updateTopEngineBadge();
     } catch (e) {
@@ -817,7 +817,6 @@
     if (res && res.success) {
       claudeAgentStatus = res.status;
       isClaudeAiActive = false;
-      selectEngineMode("local");
       const ks = document.getElementById("modalKeyStatus");
       if (ks) { ks.innerText = "Not configured"; ks.style.color = "var(--text-muted)"; }
       if (resBox) {
@@ -887,8 +886,8 @@
     const api = await getApi();
     if (!api || !api.set_claude_config) return;
 
-    const wantClaude = selectedEngineMode === "claude";
-    if (wantClaude && !consentChecked) {
+    const wantClaude = true;
+    if (!consentChecked) {
       if (resBox) {
         resBox.classList.remove("hidden");
         resBox.style.backgroundColor = "rgba(248,113,113,0.14)";
@@ -919,8 +918,8 @@
     isClaudeAiActive = Boolean(claudeAgentStatus && claudeAgentStatus.ai_enabled && claudeAgentStatus.has_api_key);
     logToConsole(
       isClaudeAiActive
-        ? `[Engine] Enabled Claude AI Agent (${modelVal} · schema-only metadata).`
-        : "[Engine] Switched to Local Rule Engine (100% offline)."
+        ? `[Engine] Claude AI Agent active (${modelVal} · SKILL.md schema-only mapping).`
+        : "[Engine] Settings saved (add Anthropic API key to activate Claude AI mapping)."
     );
     updateTopEngineBadge();
     closeEngineConfigModal();
@@ -1364,10 +1363,10 @@
       fileEntry.total_rows = lines;
       fileEntry.output_id = lastGeneratedOutputId;
 
-      if (summary.mapping_engine === "claude_ai" && summary.claude_ai && summary.claude_ai.used_ai) {
+      if (summary.claude_ai && summary.claude_ai.used_ai) {
         const coreCount = summary.claude_core_fields_mapped ?? 0;
         const autoCount = (summary.auto_mapped_columns || []).length;
-        logToConsole(`[Claude AI] Primary mapper handled full schema (${coreCount} core fields · ${autoCount} extra cols | Model: ${summary.claude_ai.model} | Privacy: ${summary.claude_ai.privacy_mode || "schema_only"})`);
+        logToConsole(`[Claude AI] Mapped entire schema via SKILL.md (${coreCount} core fields · ${autoCount} extra cols | Model: ${summary.claude_ai.model} | Privacy: ${summary.claude_ai.privacy_mode || "schema_only"})`);
         if (summary.claude_ai.reasoning_summary) {
           logToConsole(`[Claude AI] Reasoning: ${summary.claude_ai.reasoning_summary}`);
           const reasonEl = document.getElementById("claudeReasoningText");
@@ -1377,17 +1376,15 @@
         if (reviews.length > 0) {
           logToConsole(`[Claude AI] ${reviews.length} low-confidence mapping(s) withheld for human review.`);
         }
-      } else {
-        logToConsole(`[Fallback] Local Rule Engine completed mapping${summary.fallback_reason ? " (" + summary.fallback_reason + ")" : ""}.`);
       }
 
-      logToConsole(`[Ingest] Mapped ${lines.toLocaleString()} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);
+      logToConsole(`[Ingest] Python transformed & wrote ${lines.toLocaleString()} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);
       logToConsole(`[Balance] Debits ${debStr} · Variance ${varStr} (${isBalanced ? "100% BALANCED" : "UNBALANCED"})`);
       logToConsole(`[Saved] ${lastGeneratedFilename}`);
       logConsoleSummary(
         [
-          { label: "Mapping Engine", value: summary.mapping_engine === "claude_ai" ? `Claude AI (${summary.claude_ai?.model || "sonnet"})` : "Local Rule Engine (Fallback)" },
-          { label: "Lines Mapped", value: `${lines.toLocaleString()} rows · ${scCount} Spend Cat` },
+          { label: "Schema Mapper", value: `Claude AI (${summary.claude_ai?.model || "sonnet"})` },
+          { label: "Python Execution", value: `${lines.toLocaleString()} rows · ${scCount} Spend Cat` },
           { label: "Balance Check", value: `${debStr} (${varStr} variance)` },
           { label: "Output File", value: lastGeneratedFilename },
         ],
