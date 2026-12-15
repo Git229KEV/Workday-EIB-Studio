@@ -887,3 +887,79 @@ def test_local_engine_automatic_fallback_when_claude_fails_or_swaps_debit_credit
     assert res["is_balanced"] is True
     assert res["total_debit"] == 100.0
     assert out_xlsx.is_file()
+
+
+def test_claude_validator_skips_duplicate_core_columns_in_auto_discovered():
+    """Ensures repeating a core column (like AccountingJournalID) in auto_discovered_mappings does not discard Claude's valid plan."""
+    tpl_schema = {
+        "is_two_sheet": True,
+        "header_sheet": [
+            {"col_idx": 6, "col": "F", "header": "Accounting Journal ID", "format": "Text"},
+            {"col_idx": 15, "col": "O", "header": "Book Code", "format": "Text"},
+        ],
+        "lines_sheet": [
+            {"col_idx": 10, "col": "J", "header": "Debit Amount", "format": "Number"},
+            {"col_idx": 11, "col": "K", "header": "Credit Amount", "format": "Number"},
+        ],
+    }
+    validated = claude_agent.validate_ai_mapping_response(
+        {
+            "reasoning_summary": "Mapped standard accounting schema.",
+            "core_mappings": {
+                "journal_key": "AccountingJournalID",
+                "debit": "DebitAmount",
+                "credit": "CreditAmount",
+            },
+            "auto_discovered_mappings": [
+                {
+                    "source_col": "AccountingJournalID",
+                    "target_sheet": "Import Accounting Journal",
+                    "target_header": "Accounting Journal ID",
+                    "target_col_idx": 6,
+                    "confidence": 0.99,
+                    "reasoning": "duplicate core column",
+                },
+                {
+                    "source_col": "BookCode",
+                    "target_sheet": "Import Accounting Journal",
+                    "target_header": "Book Code",
+                    "target_col_idx": 15,
+                    "confidence": 0.96,
+                    "reasoning": "extra header column",
+                },
+            ],
+            "special_rules": {"strip_intercompany_underscores": True},
+        },
+        ["AccountingJournalID", "DebitAmount", "CreditAmount", "BookCode"],
+        tpl_schema,
+    )
+    assert validated["core_mappings"]["journal_key"] == "AccountingJournalID"
+    assert len(validated["auto_discovered_mappings"]) == 1
+    assert validated["auto_discovered_mappings"][0]["source_col"] == "BookCode"
+
+    # Companion core column (JournalKey in core_mappings, AccountingJournalID in auto_discovered) also skips cleanly
+    validated2 = claude_agent.validate_ai_mapping_response(
+        {
+            "reasoning_summary": "Mapped standard Workday schema with JournalKey and AccountingJournalID.",
+            "core_mappings": {
+                "journal_key": "JournalKey",
+                "debit": "DebitAmount",
+                "credit": "CreditAmount",
+            },
+            "auto_discovered_mappings": [
+                {
+                    "source_col": "AccountingJournalID",
+                    "target_sheet": "Import Accounting Journal",
+                    "target_header": "Accounting Journal ID",
+                    "target_col_idx": 6,
+                    "confidence": 0.99,
+                    "reasoning": "companion journal ID column",
+                },
+            ],
+            "special_rules": {},
+        },
+        ["JournalKey", "AccountingJournalID", "DebitAmount", "CreditAmount"],
+        tpl_schema,
+    )
+    assert validated2["core_mappings"]["journal_key"] == "JournalKey"
+    assert validated2["auto_discovered_mappings"] == []

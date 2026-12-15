@@ -1,6 +1,6 @@
 # Workday Accounting Journal EIB Ingest Studio — How It Works
 
-This document describes the end-to-end architecture, **Claude AI primary / Local Rule Engine fallback** mapping pipeline, Microsoft Fabric integration, security controls, and Workday `v45.1` transformation rules for **Workday Accounting Journal EIB Ingest Studio (`v2.1.2`)**.
+This document describes the end-to-end architecture, **Claude AI primary / Local Rule Engine fallback** mapping pipeline, Microsoft Fabric integration, security controls, and Workday `v45.1` transformation rules for **Workday Accounting Journal EIB Ingest Studio (`v2.1.3`)**.
 
 ---
 

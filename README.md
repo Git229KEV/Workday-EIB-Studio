@@ -4,8 +4,8 @@
 
 ### Enterprise Desktop Application & AI-First Workday EIB Transformation Engine (`v45.1`)
 
-[![Release](https://img.shields.io/badge/Release-v2.1.2-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.1.2)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.2/WorkdayEIBStudio.exe)
+[![Release](https://img.shields.io/badge/Release-v2.1.3-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.1.3)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe)
 [![Workday EIB](https://img.shields.io/badge/Workday%20EIB-v45.1%20Two--Sheet-f59e0b?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Engine](https://img.shields.io/badge/Engine-Claude%20AI%20Primary%20%2B%20Local%20Fallback-8b5cf6?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Balance Verification](https://img.shields.io/badge/Debit%2FCredit%20Variance-%240.00%20(100%25%20Balanced)-10b981?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.2/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Executable (WorkdayEIBStudio.exe — v2.1.2)</strong></a>
+  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Executable (WorkdayEIBStudio.exe — v2.1.3)</strong></a>
   &nbsp;•&nbsp;
   <a href="./HOW_IT_WORKS.md"><strong>How It Works</strong></a>
   &nbsp;•&nbsp;
@@ -39,7 +39,9 @@
 
 ---
 
-## What's New in `v2.1.2`
+## What's New in `v2.1.3`
+
+- **Live Claude AI Validator Fix**: Fixed `validate_ai_mapping_response()` in `claude_agent.py` so duplicate/companion core columns (such as `AccountingJournalID` alongside `JournalKey`) repeated by Claude in `auto_discovered_mappings` are cleanly skipped instead of rejecting Claude's entire full-schema plan—and made re-validation idempotent with `"provenance"`. Explicit Debit/Credit anti-swap and template-header guards remain strictly enforced.
 
 - **100% Dedicated `v45.1` Import Accounting Journal Codebase**: Removed all legacy single-sheet Submit Accounting Journal (`v46.0`–`v48.0`) processing logic, schemas, and skill references across the engine, Claude AI agent, and documentation—leaving a clean, focused two-sheet `v45.1` architecture.
 - **Claude AI Agent Primary + Local Rule Engine Fallback**: Claude AI Agent (`claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2`) handles full-schema mapping across all 30 core Workday Header, Line, and Worktag fields plus auto-discovered extra columns—including novel ERP schemas—using **schema-only metadata** (no raw rows, amounts, or memos ever leave the machine). If Claude is unconfigured, offline, disabled by policy, not opted-in, or leaves any field unmapped, the deterministic **Local Rule Engine** seamlessly takes over.
@@ -54,7 +56,7 @@
 
 ### Option 1: Run the Standalone Desktop App (Recommended)
 
-1. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.2/WorkdayEIBStudio.exe) (and optionally verify its checksum with [`WorkdayEIBStudio.exe.sha256`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.2/WorkdayEIBStudio.exe.sha256)) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page.
+1. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe) (and optionally verify its checksum with [`WorkdayEIBStudio.exe.sha256`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.1.3/WorkdayEIBStudio.exe.sha256)) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page.
 2. Double-click `WorkdayEIBStudio.exe` to launch the studio.
 3. **(Optional) Enable Claude AI Primary Mapping**:
    - Click the engine button in the top-right titlebar.

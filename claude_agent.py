@@ -521,9 +521,11 @@ def validate_ai_mapping_response(
         "target_col_letter",
         "confidence",
         "reasoning",
+        "provenance",
     }
     accepted_mappings = []
     review_required_mappings = []
+    core_mapped_sources = set(validated_core.values())
 
     for item in raw_auto:
         if not isinstance(item, dict):
@@ -541,7 +543,21 @@ def validate_ai_mapping_response(
 
         if not isinstance(src_col, str) or src_col not in source_col_set or _contains_suspicious_payload(src_col):
             raise UserValidationError("AI mapping entry referenced unknown or invalid source column.")
-        if _norm_token(src_col) in CRITICAL_SOURCE_TOKENS:
+
+        src_norm = _norm_token(src_col)
+        # Always reject any attempt to remap explicit Debit/Credit columns via auto_discovered_mappings (F-11)
+        if src_norm in _EXPLICIT_DEBIT_TOKENS or src_norm in _EXPLICIT_CREDIT_TOKENS:
+            raise UserValidationError(f"AI mapping cannot remap critical financial source column '{src_col}'.")
+
+        # If Claude already mapped this source column in core_mappings, or it is a non-amount core
+        # companion column (e.g. AccountingJournalID alongside JournalKey) while core_mappings is active,
+        # skip the duplicate auto_discovered entry cleanly instead of discarding Claude's valid plan.
+        if src_col in core_mapped_sources:
+            continue
+
+        if src_norm in CRITICAL_SOURCE_TOKENS:
+            if validated_core:
+                continue
             raise UserValidationError(f"AI mapping cannot remap critical financial source column '{src_col}'.")
 
         if not isinstance(tgt_sheet, str) or not tgt_sheet.strip() or _contains_suspicious_payload(tgt_sheet):
@@ -554,8 +570,6 @@ def validate_ai_mapping_response(
             raise UserValidationError("AI mapping entry confidence must be a number between 0.0 and 1.0.")
 
         tgt_header_norm = _norm_token(tgt_header)
-        if tgt_header_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
-            raise UserValidationError(f"AI mapping target header '{tgt_header}' is not in the permitted AI mapping allowlist.")
 
         # Validate against actual Workday template schema when provided
         resolved_col_idx = None
@@ -577,13 +591,19 @@ def validate_ai_mapping_response(
                 if not isinstance(tgt_col_idx, int) or isinstance(tgt_col_idx, bool) or tgt_col_idx < 1 or tgt_col_idx > 200:
                     raise UserValidationError("AI mapping target_col_idx is out of range.")
                 if resolved_col_idx is not None and tgt_col_idx != resolved_col_idx:
-                    raise UserValidationError(
-                        f"AI mapping target_col_idx ({tgt_col_idx}) does not match header '{resolved_header}'."
-                    )
+                    # Prefer authoritative template column index if header matches cleanly
+                    resolved_col_idx = tpl_entry.get("col_idx")
         elif tgt_col_idx is not None:
             if not isinstance(tgt_col_idx, int) or isinstance(tgt_col_idx, bool) or tgt_col_idx < 1 or tgt_col_idx > 200:
                 raise UserValidationError("AI mapping target_col_idx is out of range.")
             resolved_col_idx = tgt_col_idx
+
+        # If target header is not in the optional AI allowlist (e.g., already a core template column),
+        # ignore it silently when valid in the template, or reject when not backed by a template header.
+        if tgt_header_norm not in AI_MAPPABLE_TARGET_HEADERS_NORM:
+            if valid_sheets:
+                continue
+            raise UserValidationError(f"AI mapping target header '{tgt_header}' is not in the permitted AI mapping allowlist.")
 
         clean_entry = {
             "source_col": src_col,
@@ -928,7 +948,8 @@ You MUST adhere to the following domain skill instructions:
 
 OUTPUT INSTRUCTION:
 Return ONLY a valid JSON object (no markdown code blocks, no preamble, no commentary outside JSON).
-Map EVERY applicable source column in core_mappings using the EXACT source column name (or null if absent), and place any additional template columns in auto_discovered_mappings.
+Map EVERY applicable core source column in core_mappings using the EXACT source column name (or null if absent).
+IMPORTANT: Do NOT repeat columns already mapped in core_mappings inside auto_discovered_mappings. Use auto_discovered_mappings ONLY for extra non-core template columns (e.g. Supplier, Customer, Project, Fund, Grant, Location, Document Link, Exclude from Spend Report). Keep reasoning concise.
 The JSON must strictly follow this exact schema (no extra keys):
 {{
   "reasoning_summary": "High-level explanation of source schema and complete mapping strategy",
