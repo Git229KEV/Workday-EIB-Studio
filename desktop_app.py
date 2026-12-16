@@ -572,6 +572,7 @@ class DesktopApi:
                         "total_credit": res.get("total_credit", 0.0),
                         "variance": res.get("variance", 0.0),
                         "is_balanced": False,
+                        "timings": res.get("timings"),
                     },
                 }
 
@@ -594,6 +595,7 @@ class DesktopApi:
                 "variance": res.get("variance", 0.0),
                 "is_balanced": res.get("is_balanced", False),
                 "integrity_passed": res.get("integrity_passed", True),
+                "timings": res.get("timings"),
                 "claude_ai": (
                     {
                         "used_ai": bool(res["claude_ai"].get("used_ai")),

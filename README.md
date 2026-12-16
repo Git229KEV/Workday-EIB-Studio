@@ -4,8 +4,8 @@
 
 ### Enterprise Desktop Application & AI-First Workday EIB Transformation Engine (`v45.1`)
 
-[![Release](https://img.shields.io/badge/Release-v2.2.0-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.2.0)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe)
+[![Release](https://img.shields.io/badge/Release-v2.2.1-10b981?style=for-the-badge&logo=github)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/tag/v2.2.1)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop%20(.EXE)-0ea5e9?style=for-the-badge&logo=windows)](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.1/WorkdayEIBStudio.exe)
 [![Workday EIB](https://img.shields.io/badge/Workday%20EIB-v45.1%20Two--Sheet-f59e0b?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Engine](https://img.shields.io/badge/Architecture-Claude%20Mapping%20%2B%20Python%20Execution-8b5cf6?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
 [![Balance Verification](https://img.shields.io/badge/Debit%2FCredit%20Variance-%240.00%20(100%25%20Balanced)-10b981?style=for-the-badge)](https://github.com/Git229KEV/Workday-EIB-Studio)
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Executable (WorkdayEIBStudio.exe — v2.2.0)</strong></a>
+  <a href="https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.1/WorkdayEIBStudio.exe"><strong>⬇ Download Standalone Executable (WorkdayEIBStudio.exe — v2.2.1)</strong></a>
   &nbsp;•&nbsp;
   <a href="./HOW_IT_WORKS.md"><strong>How It Works</strong></a>
   &nbsp;•&nbsp;
@@ -37,7 +37,9 @@
 
 ---
 
-## What's New in `v2.2.0`
+## What's New in `v2.2.1`
+
+- **Live Mapping Duration Telemetry in Activity Console**: Displays exact phase-by-phase timing (`[Timing]` badge + Run Summary Card + top status banner) showing **Total Time**, **Claude AI Mapping Time**, and **Python Validation & Execution Time** for both single-file and bulk batch conversions.
 
 - **Clean Separation — Claude AI Mapping (`SKILL.md`) + Python Validation, Transformation & Execution**:
   - **Claude AI Agent (`claude_agent.py` + `skills/workday-eib-mapper/SKILL.md`)** now handles **100% of schema mapping** across all Workday `v45.1` Header, Line, Worktag, and extra Row 5 columns using **schema-only metadata** (no raw rows, amounts, or memos ever leave your PC).
@@ -54,7 +56,7 @@
 
 ### Option 1: Run the Standalone Desktop App (Recommended)
 
-1. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe) (and optionally verify its checksum with [`WorkdayEIBStudio.exe.sha256`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.0/WorkdayEIBStudio.exe.sha256)) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page.
+1. Download [`WorkdayEIBStudio.exe`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.1/WorkdayEIBStudio.exe) (and optionally verify its checksum with [`WorkdayEIBStudio.exe.sha256`](https://github.com/Git229KEV/Workday-EIB-Studio/releases/download/v2.2.1/WorkdayEIBStudio.exe.sha256)) from the [**Releases**](https://github.com/Git229KEV/Workday-EIB-Studio/releases) page.
 2. Double-click `WorkdayEIBStudio.exe` to launch the studio.
 3. **Configure Claude AI Agent (Schema Mapping via `SKILL.md`)**:
    - Click the engine button in the top-right titlebar.

@@ -1328,6 +1328,7 @@
     setValidationRow("valMemo", "running", "Sanitizing LineMemo cells…", "Checking");
     setValidationRow("valWorktag", "running", "Mapping Spend Categories & 5-digit accounts…", "Checking");
 
+    const runStartedMs = performance.now();
     logToConsole("\n>>> STARTING WORKDAY EIB INGESTION…");
     logToConsole(`[Config] Source: ${fileEntry.filename}`);
     logToConsole(`[Config] Template: ${selectedTemplateVersion} (${selectedTemplateFilename})`);
@@ -1345,7 +1346,19 @@
         throw new Error(msg);
       }
 
+      const wallSec = (performance.now() - runStartedMs) / 1000;
       const summary = data.summary || {};
+      const timings = summary.timings || {};
+      const totalSec = typeof timings.total_sec === "number" ? timings.total_sec : wallSec;
+      const claudeSec = typeof timings.claude_mapping_sec === "number" ? timings.claude_mapping_sec : 0;
+      const pySec =
+        typeof timings.transform_exec_sec === "number"
+          ? timings.transform_exec_sec + (typeof timings.validation_sec === "number" ? timings.validation_sec : 0)
+          : Math.max(0, totalSec - claudeSec);
+      const totalDurStr = formatDurationSec(totalSec);
+      const claudeDurStr = formatDurationSec(claudeSec);
+      const pyDurStr = formatDurationSec(pySec);
+
       const lines = summary.total_lines_written ?? 0;
       const debNum = Number(summary.total_debit || 0);
       const varNum = Number(summary.variance || 0);
@@ -1380,17 +1393,20 @@
 
       logToConsole(`[Ingest] Python transformed & wrote ${lines.toLocaleString()} line(s) · Spend Categories: ${scCount} · Intercompany: ${icCount}`);
       logToConsole(`[Balance] Debits ${debStr} · Variance ${varStr} (${isBalanced ? "100% BALANCED" : "UNBALANCED"})`);
+      logToConsole(`[Timing] Total: ${totalDurStr} (Claude Mapping: ${claudeDurStr} · Python Validation & Execution: ${pyDurStr})`);
       logToConsole(`[Saved] ${lastGeneratedFilename}`);
       logConsoleSummary(
         [
           { label: "Schema Mapper", value: `Claude AI (${summary.claude_ai?.model || "sonnet"})` },
           { label: "Python Execution", value: `${lines.toLocaleString()} rows · ${scCount} Spend Cat` },
           { label: "Balance Check", value: `${debStr} (${varStr} variance)` },
+          { label: "Mapping Time", value: `${totalDurStr} (AI ${claudeDurStr} · Py ${pyDurStr})` },
           { label: "Output File", value: lastGeneratedFilename },
+          { label: "Status", value: isBalanced ? "100% Balanced" : "Check Variance" },
         ],
         !isBalanced
       );
-      logToConsole(">>> INGESTION COMPLETED — SUCCESS");
+      logToConsole(`>>> INGESTION COMPLETED — SUCCESS (${totalDurStr})`);
 
       setValidationRow("valBalance", isBalanced ? "pass" : "fail", `${debStr} · ${varStr} variance`, isBalanced ? "Pass" : "Fail");
       setValidationRow("valMemo", "pass", "Strict blank verified (0 literal NULLs)", "Pass");
@@ -1406,13 +1422,15 @@
       setStatusBanner(
         isBalanced ? "success" : "error",
         isBalanced ? "Done" : "Integrity check failed",
-        `${lastGeneratedFilename} · ${lines.toLocaleString()} rows`,
+        `${lastGeneratedFilename} · ${lines.toLocaleString()} rows · ${totalDurStr}`,
         Boolean(lastGeneratedOutputId)
       );
       updateStepSummaries();
     } catch (err) {
+      const failDurStr = formatDurationSec((performance.now() - runStartedMs) / 1000);
       fileEntry.status = "error";
       fileEntry.error = err.message;
+      logToConsole(`[Timing] Elapsed before error: ${failDurStr}`);
       logToConsole(`[ERROR] ${err.message}`);
       setValidationRow("valBalance", "fail", err.message, "Failed");
       setStatusBanner("error", "Failed", err.message, false);
@@ -1434,6 +1452,7 @@
     setValidationRow("valMemo", "running", "Enforcing strict blank memos…", "Running");
     setValidationRow("valWorktag", "running", "Mapping Spend Categories & 5-digit accounts…", "Running");
 
+    const batchStartedMs = performance.now();
     logToConsole(`\n>>> STARTING BULK EIB INGESTION (${total} FILES)…`);
 
     let succeeded = 0;
@@ -1443,6 +1462,8 @@
     let totalCredit = 0;
     let totalSC = 0;
     let totalIC = 0;
+    let totalClaudeSec = 0;
+    let totalPySec = 0;
 
     try {
       const api = await getApi();
@@ -1462,13 +1483,23 @@
         }
         usedNames.add(outName.toLowerCase());
 
+        const fileStartMs = performance.now();
         try {
           const data = await api.process_journal(
             f.file_id, selectedTemplateId, currentSaveDirId, outName, isClaudeAiActive
           );
           if (!data || !data.success) throw new Error(formatApiError(data, "Processing failed."));
 
+          const fileWallSec = (performance.now() - fileStartMs) / 1000;
           const s = data.summary || {};
+          const ft = s.timings || {};
+          const fTotalSec = typeof ft.total_sec === "number" ? ft.total_sec : fileWallSec;
+          const fClaudeSec = typeof ft.claude_mapping_sec === "number" ? ft.claude_mapping_sec : 0;
+          const fPySec =
+            typeof ft.transform_exec_sec === "number"
+              ? ft.transform_exec_sec + (typeof ft.validation_sec === "number" ? ft.validation_sec : 0)
+              : Math.max(0, fTotalSec - fClaudeSec);
+
           f.status = "done";
           f.total_rows = s.total_lines_written ?? f.total_rows;
           f.output_id = data.output_id || null;
@@ -1481,17 +1512,22 @@
           totalCredit += Number(s.total_credit || 0);
           totalSC += s.spend_categories_mapped || 0;
           totalIC += s.intercompany_mapped_count || 0;
+          totalClaudeSec += fClaudeSec;
+          totalPySec += fPySec;
 
-          logToConsole(`  [${i + 1}/${total}] OK: ${f.filename} -> ${lastGeneratedFilename} (${s.total_lines_written || 0} lines)`);
+          logToConsole(`  [${i + 1}/${total}] OK: ${f.filename} -> ${lastGeneratedFilename} (${s.total_lines_written || 0} lines · ${formatDurationSec(fTotalSec)})`);
         } catch (fileErr) {
+          const fileFailDur = formatDurationSec((performance.now() - fileStartMs) / 1000);
           f.status = "error";
           f.error = fileErr.message;
           failed++;
-          logToConsole(`[ERROR] [${i + 1}/${total}] FAILED: ${f.filename} -> ${fileErr.message}`);
+          logToConsole(`[ERROR] [${i + 1}/${total}] FAILED (${fileFailDur}): ${f.filename} -> ${fileErr.message}`);
         }
         renderFileQueueUI();
       }
 
+      const batchTotalSec = (performance.now() - batchStartedMs) / 1000;
+      const batchDurStr = formatDurationSec(batchTotalSec);
       const netVar = Math.round((totalDebit - totalCredit) * 100) / 100;
       const balanced = failed === 0 && Math.abs(netVar) < 0.005;
       const debStr = `$${totalDebit.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1510,23 +1546,26 @@
 
       hasSuccessfulRun = succeeded > 0;
       if (failed === 0) {
-        setStatusBanner("success", "Done", `${succeeded}/${total} files · ${totalLines.toLocaleString()} rows`, Boolean(lastGeneratedOutputId));
+        setStatusBanner("success", "Done", `${succeeded}/${total} files · ${totalLines.toLocaleString()} rows · ${batchDurStr}`, Boolean(lastGeneratedOutputId));
       } else if (succeeded > 0) {
-        setStatusBanner("warning", `Done with ${failed} error(s)`, `${succeeded}/${total} succeeded`, Boolean(lastGeneratedOutputId));
+        setStatusBanner("warning", `Done with ${failed} error(s)`, `${succeeded}/${total} succeeded · ${batchDurStr}`, Boolean(lastGeneratedOutputId));
       } else {
-        setStatusBanner("error", "Batch failed", `${failed}/${total} files failed`, false);
+        setStatusBanner("error", "Batch failed", `${failed}/${total} files failed · ${batchDurStr}`, false);
       }
 
+      logToConsole(`[Timing] Batch Total: ${batchDurStr} (Claude Mapping: ${formatDurationSec(totalClaudeSec)} · Python Execution: ${formatDurationSec(totalPySec)})`);
       logConsoleSummary(
         [
           { label: "Batch Result", value: `${succeeded} / ${total} files succeeded` },
           { label: "Total Lines", value: `${totalLines.toLocaleString()} rows · ${totalSC} Spend Cat` },
           { label: "Batch Balance", value: `${debStr} (${varStr} variance)` },
+          { label: "Total Time", value: `${batchDurStr} (AI ${formatDurationSec(totalClaudeSec)} · Py ${formatDurationSec(totalPySec)})` },
           { label: "Intercompany", value: `${totalIC} mapped line(s)` },
+          { label: "Avg / File", value: formatDurationSec(batchTotalSec / Math.max(total, 1)) },
         ],
         failed > 0 || !balanced
       );
-      logToConsole(failed === 0 ? ">>> BULK INGESTION COMPLETED — SUCCESS" : `[ERROR] Bulk completed with ${failed} failed file(s).`);
+      logToConsole(failed === 0 ? `>>> BULK INGESTION COMPLETED — SUCCESS (${batchDurStr})` : `[ERROR] Bulk completed with ${failed} failed file(s) in ${batchDurStr}.`);
     } catch (err) {
       logToConsole(`[ERROR] ${err.message}`);
       setStatusBanner("error", "Batch error", err.message, false);
@@ -1557,6 +1596,17 @@
       const res = await api.open_in_explorer(targetId);
       if (res && !res.success) logToConsole(`[ERROR] ${formatApiError(res, "Unable to open Explorer.")}`);
     }
+  }
+
+  function formatDurationSec(seconds) {
+    const val = Number(seconds);
+    if (!Number.isFinite(val) || val < 0) return "0.00s";
+    if (val >= 60) {
+      const mins = Math.floor(val / 60);
+      const rem = (val - mins * 60).toFixed(1);
+      return `${mins}m ${rem}s`;
+    }
+    return `${val.toFixed(2)}s`;
   }
 
   function formatConsoleTimestamp() {
@@ -1592,6 +1642,9 @@
     }
     if (label === "SECURITY") {
       return { label: "SECURITY", tagClass: "tag-security", rowClass: "", isError: false };
+    }
+    if (label === "TIMING") {
+      return { label: "TIMING", tagClass: "tag-timing", rowClass: "", isError: false };
     }
     if (label === "FALLBACK" || label === "LIMIT" || label === "WARN") {
       return { label, tagClass: "tag-warn", rowClass: "level-warn", isError: false };

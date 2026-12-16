@@ -515,6 +515,7 @@ svg {
 .console-tag.tag-warn     { background: rgba(251, 191, 36, 0.14);  color: #FBBF24; border-color: rgba(251, 191, 36, 0.28); }
 .console-tag.tag-error    { background: rgba(248, 113, 113, 0.16); color: #FCA5A5; border-color: rgba(248, 113, 113, 0.32); }
 .console-tag.tag-security { background: rgba(45, 212, 191, 0.13);  color: #5EEAD4; border-color: rgba(45, 212, 191, 0.26); }
+.console-tag.tag-timing   { background: rgba(192, 132, 252, 0.14); color: #D8B4FE; border-color: rgba(192, 132, 252, 0.28); }
 
 .console-msg {
   font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;

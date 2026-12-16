@@ -883,6 +883,9 @@ def test_claude_primary_handles_entire_mapping_on_novel_erp_schema(isolated_appd
     assert res["success"] is True
     assert res["mapping_engine"] == "claude_ai"
     assert res["claude_core_fields_mapped"] >= 12
+    assert isinstance(res.get("timings"), dict)
+    assert set(("claude_mapping_sec", "validation_sec", "transform_exec_sec", "total_sec")).issubset(res["timings"].keys())
+    assert res["timings"]["total_sec"] >= 0.0
     assert res["is_balanced"] is True
     assert res["total_debit"] == 500.0
     assert res["total_credit"] == 500.0

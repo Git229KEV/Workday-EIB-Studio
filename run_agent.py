@@ -3,6 +3,7 @@ import sys
 import csv
 import math
 import re
+import time
 import argparse
 import datetime
 import shutil
@@ -907,6 +908,10 @@ def _safe_int_or_val(val, fallback):
     return s or fallback
 
 def process_journal_2026(source_file, excel_template, output_file=None, output_dir=None, use_claude=True, claude_api_key=None, claude_model=None, claude_plan=None):
+    t_total_start = time.perf_counter()
+    claude_mapping_sec = 0.0
+    validation_sec = 0.0
+
     # Load Spend Category lookup map
     spend_map = load_spend_category_map()
 
@@ -977,18 +982,24 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
                 "header_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_hdr)],
                 "lines_sheet": [{"col_idx": tc["col_idx"], "col": tc["col_letter"], "header": tc["header"], "format": tc["format"]} for tc in _inspect_target_sheet(ws_line)],
             }
+            t_claude_start = time.perf_counter()
             claude_res = agent.analyze_and_map(source_cols, sample_rows, tpl_summary)
+            claude_mapping_sec = round(time.perf_counter() - t_claude_start, 2)
             if claude_res.get("success"):
                 print(f"\n[Claude AI Agent] Domain Skill Active: {agent.skill_source}")
-                print(f"[Claude AI Agent] Model: {claude_res.get('model')}")
+                print(f"[Claude AI Agent] Model: {claude_res.get('model')} ({claude_mapping_sec:.2f}s)")
                 print(f"[Claude AI Agent] Reasoning: {claude_res.get('reasoning_summary')}\n")
 
         # 2. MAPPING VALIDATION (Python): Validate Claude's plan strictly against source & v45.1 template
+        t_val_start = time.perf_counter()
         try:
             col_intercompany, col_balancing_affiliate, hdr_auto_mappings, line_auto_mappings = _plan_two_sheet_mappings(
                 source_cols, ws_hdr, ws_line, col_lookup, claude_plan=claude_res
             )
+            validation_sec = round(time.perf_counter() - t_val_start, 3)
         except Exception as val_err:
+            validation_sec = round(time.perf_counter() - t_val_start, 3)
+            total_sec = round(time.perf_counter() - t_total_start, 2)
             wb.close()
             err_msg = str(val_err)
             _run_logger.warning("event=claude_mapping_validation_failed detail=%s", type(val_err).__name__)
@@ -1003,8 +1014,16 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
                 "source_file": source_file,
                 "target_file": None,
                 "output_file": None,
+                "timings": {
+                    "claude_mapping_sec": claude_mapping_sec,
+                    "validation_sec": validation_sec,
+                    "transform_exec_sec": 0.0,
+                    "total_sec": total_sec,
+                },
                 "claude_ai": claude_res,
             }
+
+        t_exec_start = time.perf_counter()
 
         all_auto_mappings = hdr_auto_mappings + line_auto_mappings
 
@@ -1242,7 +1261,15 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
                     pass
 
     wb.close()
-    print(f"SUCCESS: Workday v45.1 file transformed and saved.\n")
+    transform_exec_sec = round(time.perf_counter() - t_exec_start, 2)
+    total_sec = round(time.perf_counter() - t_total_start, 2)
+    timings_payload = {
+        "claude_mapping_sec": claude_mapping_sec,
+        "validation_sec": validation_sec,
+        "transform_exec_sec": transform_exec_sec,
+        "total_sec": total_sec,
+    }
+    print(f"SUCCESS: Workday v45.1 file transformed and saved in {total_sec:.2f}s (Claude Mapping: {claude_mapping_sec:.2f}s | Python Exec: {transform_exec_sec:.2f}s).\n")
 
     claude_core_count = len(col_lookup.get("claude_bindings", {}))
 
@@ -1267,6 +1294,7 @@ def process_journal_2026(source_file, excel_template, output_file=None, output_d
         "variance": variance,
         "is_balanced": variance == 0,
         "output_file": output_file,
+        "timings": timings_payload,
         "claude_ai": claude_res,
     }
 
